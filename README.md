@@ -151,6 +151,7 @@ Status
 Flanvas is under active development again. It was paused in 2017; since then the runtime
 has been rewritten in modern JavaScript, the SWF converter was added, and the examples,
 Tweener and charting libraries were brought up to date. Issues and pull requests are welcome.
+The original 2010 code is kept under the `legacy-2010` tag.
 
 The SWF renderer is checked against Flash's own output using visual test movies from the
 [Ruffle](https://github.com/ruffle-rs/ruffle) project. Most match to within 1% of pixels.
