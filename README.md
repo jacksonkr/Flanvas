@@ -168,6 +168,7 @@ Contributors
 ------------
 
   * [Jackson Rollins](https://github.com/jacksonkr)
-  * Tyson Soelberg
+
+Past contributors: Tyson Soelberg (2011)
 
 License: MIT
