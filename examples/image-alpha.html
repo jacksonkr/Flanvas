@@ -16,20 +16,20 @@ window.onload = function() {
 	var img = new Loader();
 	stage.addChild(img);
 	img.contentLoaderInfo.addEventListener(Event.COMPLETE, function(event) {
-		//alert(img.content().bitmapData());
+		//trace(img.content().bitmapData());
 		//img.alpha(0.5);
 	});
-	img.load(new URLRequest("http://flanvas.com/images/logo.gif"));
+	img.load(new URLRequest("../images/flanvas-logo.png"));
 	
 	var img1 = new Loader();
 	stage.addChild(img1);
 	img1.contentLoaderInfo.addEventListener(Event.COMPLETE, function(event) {
-		//alert(img.content().bitmapData());
+		//trace(img.content().bitmapData());
 		img1.alpha = 0.5;
 		img1.x = 50;
 		img1.y = 50;
 	});
-	img1.load(new URLRequest("http://flanvas.com/images/logo.gif"));
+	img1.load(new URLRequest("../images/flanvas-logo.png"));
 }
 </script>
 </head>

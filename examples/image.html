@@ -28,14 +28,14 @@ window.onload = function() {
 	});
 	var clickProps;
 	function contMouseDownHandler(event) {
-		clickProps = {'x':event.currentTarget.x,'y':event.currentTarget.y,'mouseX':stage.mouseX(),'mouseY':stage.mouseY()};
+		clickProps = {'x':event.currentTarget.x,'y':event.currentTarget.y,'mouseX':stage.mouseX,'mouseY':stage.mouseY};
 		stage.addEventListener(MouseEvent.MOUSE_MOVE, contMouseMoveHandler);
 		stage.addEventListener(MouseEvent.MOUSE_UP, contMouseUpHandler);
 	}
 	function contMouseMoveHandler(event) {
-		trace(stage.mouseX())
-		imgContain.x = clickProps.x + (stage.mouseX() - clickProps.mouseX);
-		imgContain.y = clickProps.y + (stage.mouseY() - clickProps.mouseY);
+		trace(stage.mouseX)
+		imgContain.x = clickProps.x + (stage.mouseX - clickProps.mouseX);
+		imgContain.y = clickProps.y + (stage.mouseY - clickProps.mouseY);
 	}
 	function contMouseUpHandler(event) {
 		stage.removeEventListener(MouseEvent.MOUSE_MOVE, contMouseMoveHandler);
@@ -43,7 +43,7 @@ window.onload = function() {
 	}
 	
 	imgContain.addEventListener(MouseEvent.MOUSE_DOWN, contMouseDownHandler);
-	img.load(new URLRequest("http://flanvas.com/images/logo.gif"));
+	img.load(new URLRequest("../images/flanvas-logo.png"));
 }
 </script>
 </head>

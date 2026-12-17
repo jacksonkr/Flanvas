@@ -1,0 +1,23 @@
+{
+  "name": "flanvas",
+  "version": "0.5.0",
+  "description": "An ActionScript 3 style display list for the HTML5 canvas, with a SWF to Flanvas converter.",
+  "main": "src/flanvas.js",
+  "bin": {
+    "swf2flanvas": "tools/swf2flanvas.js"
+  },
+  "scripts": {
+    "start": "node tools/serve.js 8080",
+    "test": "node --test tests/core.test.js tests/swf.test.js",
+    "convert": "node tools/swf2flanvas.js"
+  },
+  "files": ["src", "lib", "tools"],
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jacksonkr/Flanvas"
+  }
+}

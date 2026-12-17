@@ -27,12 +27,13 @@ window.onload = function() {
 	var tf = new com.flanvas.text.TextField();
 	tf.text = "Mouse over this box to see how color transforms work in flanvas.";
 	tf.y = 50.0;
-	tf.x = stage.stageWidth / 2;
-	tf.autoSize = com.flanvas.text.TextFieldAutoSize.CENTER;
+	tf.width = stage.stageWidth;
+	tf.defaultTextFormat = new TextFormat('_sans', 12, 0x000000, null, null, null, null, null, 'center');
+	tf.mouseEnabled = false;
 	stage.addChild(tf);
 	
 	box.addEventListener(MouseEvent.ROLL_OUT, function(event) {
-		colorTo(null);
+		box.transform.colorTransform = new ColorTransform(); // back to the original color
 	});
 	box.addEventListener(MouseEvent.MOUSE_MOVE, function(event) {
 		var h = Math.round(0xffffff / box.width * box.mouseX).toString(16);

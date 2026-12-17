@@ -1,8 +1,8 @@
-'use strict'
-
 /**
- * Copyright (c) 2010 Jackson Rollins <rollins.jackson@gmail.com>
- * 
+ * Flanvas - an ActionScript 3 style display list for the HTML5 canvas.
+ *
+ * Copyright (c) 2010-2026 Jackson Rollins and contributors
+ *
  * Permission is hereby granted, free of charge, to any person
  * obtaining a copy of this software and associated documentation
  * files (the "Software"), to deal in the Software without
@@ -11,10 +11,10 @@
  * copies of the Software, and to permit persons to whom the
  * Software is furnished to do so, subject to the following
  * conditions:
- * 
+ *
  * The above copyright notice and this permission notice shall be
  * included in all copies or substantial portions of the Software.
- * 
+ *
  * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
  * EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
  * OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
@@ -22,4127 +22,2943 @@
  * HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
  * WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
  * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
- * OTHER DEALINGS IN THE SOFTWARE. 
- * 
- * Except as contained in this notice, the name(s) of the above 
- * copyright holders shall not be used in advertising or otherwise 
- * to promote the sale, use or other dealings in this Software 
- * without prior written authorization.
+ * OTHER DEALINGS IN THE SOFTWARE.
  *
- /*
- 
-/**
- * NOTES
+ * Usage (classic script tag; everything is also on window.flanvas):
  *
- * 1) Inheritence effected my layout in such a way that the classes
- * below are not in alphabetical order
- *
- * 2) I wrote the inheritance for this project (basically a collection
- * of several I found on the web) so it may be a bit messy. This has
- * since been migrated to es6
- *
- * 3) Yes this is a combination of Flex and Flash parts, written from my
- * own interpretation of how those parts work conceptually.
+ *   <canvas id="myCanvas" width="550" height="400"></canvas>
+ *   <script src="src/flanvas.js"></script>
+ *   <script>
+ *     stage.canvas = document.getElementById('myCanvas');
+ *     var box = new Sprite();
+ *     box.graphics.beginFill(0xff0000);
+ *     box.graphics.drawRect(0, 0, 50, 50);
+ *     box.graphics.endFill();
+ *     stage.addChild(box);
+ *   </script>
  */
+(function (global) {
+'use strict';
+
+const VERSION = '0.5.0';
+const DEG = Math.PI / 180;
+
+/* ------------------------------------------------------------------ */
+/* utilities                                                           */
+/* ------------------------------------------------------------------ */
+
+const startTime = Date.now();
+function getTimer() { return Date.now() - startTime; }
+
+function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+const NAMED_COLORS = {
+	black: 0x000000, white: 0xffffff, red: 0xff0000, green: 0x008000, lime: 0x00ff00,
+	blue: 0x0000ff, yellow: 0xffff00, cyan: 0x00ffff, aqua: 0x00ffff, magenta: 0xff00ff,
+	fuchsia: 0xff00ff, gray: 0x808080, grey: 0x808080, silver: 0xc0c0c0, maroon: 0x800000,
+	olive: 0x808000, navy: 0x000080, purple: 0x800080, teal: 0x008080, orange: 0xffa500,
+	transparent: 0x000000
+};
 
 /**
- * Comment style - mix between ASDoc(AS3) and Javadoc(Java)
+ * Parses any color format Flanvas accepts into {r, g, b, a} (a is 0..1).
  *
- * ASDoc comments: http://livedocs.adobe.com/flex/3/html/help.html?content=asdoc_3.html
- * Javadoc comments: http://en.wikipedia.org/wiki/Javadoc
- * 
- * Param
- * @param [name]:[type]
- * eg. @param param1:String
- *
- * Return
- * @return:[type] Description of the return
- * eg. @return:String Returns a string.
+ * Numbers are 0xRRGGBB. For the legacy canvas-style API (fillStyle/strokeStyle)
+ * numbers above 0xFFFFFF are read as 0xRRGGBBAA, which is how the original
+ * Flanvas treated them. Strings may be '#RGB', '#RRGGBB', '#RRGGBBAA',
+ * 'rgb(r,g,b)', 'rgba(r,g,b,a)' or a basic color name.
  */
-
-try{
-	// setup simple namespace
-	var com = {};
-	com.flanvas = {};
-	com.flanvas.core = {};
-	com.flanvas.display = {};
-	com.flanvas.events = {};
-	com.flanvas.filters = {};
-	com.flanvas.managers = {};
-	com.flanvas.media = {};
-	com.flanvas.net = {};
-	com.flanvas.system = {};
-	com.flanvas.text = {};
-	com.flanvas.ui = {};
-
-	function importFrom(url) {
-		document.write('<script src="'+url+'" type="text/javascript"></script>');
-	}
-	
-	//////////////////////////
-	//// STATIC FUNCTIONS ////
-	//////////////////////////
-	
-	com.flanvas.net.navigateToURL = function(request, p_window) {
-		if(request === undefined) throw new ArgumentError('navigateToURL requires a URLRequest.');
-		if(p_window === undefined) p_window = null;
-		
-		window.open(request.url, p_window);
-	}
-	
-	
-	/////////////////
-	//// CLASSES ////
-	/////////////////
-	
-	/**
-	 * Instruction Class
-	 */
-	com.flanvas.core.Instruction = {};
-	com.flanvas.core.Instruction.ARC = "arc";
-	com.flanvas.core.Instruction.BEGINPATH = "beginPath";
-	com.flanvas.core.Instruction.BEZIERCURVETO = "bezierCurveTo";
-	com.flanvas.core.Instruction.CLIP = "clip";
-	com.flanvas.core.Instruction.CLOSEPATH = "closePath";
-	com.flanvas.core.Instruction.FILL = "fill";
-	com.flanvas.core.Instruction.FILLSTYLE = "fillStyle";
-	com.flanvas.core.Instruction.LINECAP = "lineCap";
-	com.flanvas.core.Instruction.LINEJOIN = "lineJoin";
-	com.flanvas.core.Instruction.LINETO = "lineTo";
-	com.flanvas.core.Instruction.LINEWIDTH = "lineWidth";
-	com.flanvas.core.Instruction.MITERLIMIT = "miterLimit";
-	com.flanvas.core.Instruction.MOVETO = "moveTo";
-	com.flanvas.core.Instruction.QUADRATICCURVETO = "quadraticCurveTo";
-	com.flanvas.core.Instruction.STROKE = "stroke";
-	com.flanvas.core.Instruction.STROKESTYLE = "strokestyle";
-	com.flanvas.core.Instruction.TEXTFIELD = "textfield";
-	var Instruction = com.flanvas.core.Instruction;
-	
-	/**
-	 * ListCollectionView Class
-	 */
-	class ListCollectionView extends Object {
-		constructor(list) {
-			super();
-
-			this._list = list;
-			this._localIndex = 0;
-			
-			this.__defineGetter__('length', function() {
-				return this._list.length;
-			});
-			this.__defineGetter__('list', function() {
-				return this._list
-			});
-			this.__defineSetter__('list', function() {
-				throw new Error('not implemented yet');
-			});
-			this.__defineGetter__('sort', function() {
-				throw new Error('not implemented yet');
-			});
-			this.__defineSetter__('sort', function() {
-				throw new Error('not implemented yet');
-			});
-		}
-	}
-	ListCollectionView.prototype.addAll = function(addList) {
-		throw new Error('not implemented yet');
-	}
-	ListCollectionView.prototype.addAllAt = function(addList, index) {
-		throw new Error('not implemented yet');
-	}
-	ListCollectionView.prototype.addItem = function(p_item) {
-		throw new Error('not implemented yet');
-	}
-	ListCollectionView.prototype.addItemAt = function(addList, index) {
-		throw new Error('not implemented yet');
-	}
-	ListCollectionView.prototype.contains = function(p_item) {
-		for(var i in this._list) {
-			if(this._list[i] == p_item) return true;
-		}
-		return false;
-	}
-	ListCollectionView.prototype.createCursor = function() {
-		throw new Error('not implemented yet');
-	}
-	ListCollectionView.prototype.disableAutoUpdate = function() {
-		throw new Error('not implemented yet');
-	}
-	ListCollectionView.prototype.enableAutoUpdate = function() {
-		throw new Error('not implemented yet');
-	}
-	ListCollectionView.prototype.getItemAt = function(index, prefetch) {
-		if(prefetch === undefined) prefetch = 0;
-		throw new Error('not implemented yet');
-	}
-	ListCollectionView.prototype.getItemIndex = function(p_item) {
-		for(var i in this._list) {
-			if(this._list[i] == p_item) return i;
-		}
-		
-		return null;
-	}
-	ListCollectionView.prototype.initialized = function(p_document, id) {
-		throw new Error('not implemented yet');
-	}
-	ListCollectionView.prototype.itemUpdated = function(p_item, property, oldValue, newValue) {
-		throw new Error('not implemented yet');
-	}
-	ListCollectionView.prototype.refresh = function() {
-		throw new Error('not implemented yet');
-	}
-	ListCollectionView.prototype.removeAll = function() {
-		while(this._list.length) this._list.pop();
-	}
-	ListCollectionView.prototype.removeItemAt = function(index) {
-		if(!this._list[index]) throw new Error('There is no item at that specified index');
-		else this._list.splice(index, 1);
-	}
-	ListCollectionView.prototype.setItemAt = function(p_item, index) {
-		if(!this._list[index]) throw new Error('There is no item at that specified index');
-		else this._list[index] = p_item;
-	}
-	
-	/**
-	 * ArrayCollection Class
-	 */
-	var ArrayCollection = class extends ListCollectionView {
-		constructor() {
-			super();
-
-			this.source = arr;
-		}
-	}
-	
-	/**
-	 * FocusManager Class
-	 */
-	com.flanvas.managers.FocusManager = class {
-		constructor(container) {
-			this._container = container;
-			this._focus = container;
-		}
-	}
-	com.flanvas.managers.FocusManager.prototype.getFocus = function() {
-		return this._focus;
-	}
-	com.flanvas.managers.FocusManager.prototype.setFocus = function(component) {
-		if(this._focus && this._focus != component) this._focus.dispatchEvent(new com.flanvas.events.FocusEvent(com.flanvas.events.FocusEvent.FOCUS_OUT));
-		this._focus = component;
-		this._focus.dispatchEvent(new com.flanvas.events.FocusEvent(com.flanvas.events.FocusEvent.FOCUS_IN));
-	}
-	
-	/**
-	 * Capabilities class
-	 */
-	com.flanvas.system.Capabilities = class {};
-	com.flanvas.system.Capabilities.__defineGetter__('os', function() {
-		return navigator.appVersion;
-	});
-	
-	/**
-	 * BitmapData Class
-	 */
-	var BitmapData = class extends Object {
-		constructor(width, height, transparent, fillColor) {
-			this._alpha = 1.0;
-			this._imageData = undefined;
-			this._source = undefined;
-			
-			this.__defineGetter__('alpha', function() {
-				return this._alpha;
-			});
-			this.__defineSetter__('alpha', function(val) {
-				this._alpha = +val;
-				var spread = 4;
-				for(var i = 0; i < this._imageData.data.length / spread; ++i) {
-					this._imageData.data[i*spread + 3] = this._alpha * 255;
-				}
-			});
-			this.__defineGetter__('height', function() {
-				if(this._imageData) return this._imageData.height;
-				return 0;
-			});
-			this.__defineGetter__('width', function() {
-				if(this._imageData) return this._imageData.width;
-				return 0;
-			});
-		}
-	}
-	BitmapData.prototype.draw = function(source) {
-		this._source = source;
-		var ctx = stage.ctx;
-		if(source instanceof HTMLImageElement) {
-			/*
-			ctx.save();
-			ctx.drawImage(source, 0, 0);
-			ctx.restore();
-			this._source = ctx.getImageData(source.x, source.y, source.width, source.height); 
-			*/
-			this._source = source;
-		}
-		this._imageData = this._source;
-	}
-	
-	/**
-	 * CapStyle Class
-	 */
-	var CapStyle = {};
-	CapStyle.BUTT = "butt";
-	CapStyle.NONE = CapStyle.BUTT;
-	CapStyle.ROUND = "round";
-	CapStyle.SQUARE = "square";
-	
-	/** 
-	 * JointStyle Class
-	 */
-	var JointStyle = {};
-	JointStyle.MITER = "miter";
-	JointStyle.ROUND = "round";
-	JointStyle.BEVEL = "bevel";
-	
-	/**
-	 * Error Class
-	 */
-	class Error extends Object {
-		constructor(msg) {
-			super();
-
-			this._msg;
-		
-			try {
-				// need to trip the try/catch in order to get an error stack
-				just.tripping.the = "try/catch block";
-			} catch(e) {
-				var agent = navigator.userAgent.toLowerCase();
-				var arr = String(e.stack).split('\n');
-				
-				if(agent.indexOf("firefox") > -1) {
-					arr.pop();
-				}
-				if (agent.indexOf("chrome") > -1) {
-					arr.shift();
-				}
-
-				arr.shift();
-				arr.shift();
-				arr.unshift(msg);
-				this._msg = arr.join("\n-> ");
-			}
-		}
-
-		toString() {
-			return this._msg;
-		}
-	}
-	
-	/**
-	 * ArgumentError class
-	 */
-	class ArgumentError extends Error {}
-	
-	/**
-	 * Rect Class
-	 */
-	class Rectangle extends Object {
-		constructor(x, y, width, height) {
-			super();
-
-			if(x === undefined) x = 0;
-			if(y === undefined) y = 0;
-			if(width === undefined) width = 0;
-			if(height === undefined) height = 0;
-			
-			this.x = x;
-			this.y = y;
-			this.width = width;
-			this.height = height;
-		}
-	}
-
-	/**
-	 * com.flanvas.events.EventDispatcher Class
-	 * Have to declare this class out of order because it's the top level custom class :(
-	 */
-	com.flanvas.events.EventDispatcher = class extends Object {
-		constructor() {
-			super();
-
-			this._interval_id = undefined;
-			this._listeners = [];
-			
-			var self = this;
-			if(_f) _f.intervalManager.addEventListener(Event.ENTER_FRAME, function(event) {
-				self.dispatchEvent(new Event(Event.ENTER_FRAME));
-			});
-		}
-
-		addEventListener(type, listener, useCapture, priority) {
-			if(!type) throw new ArgumentError("parameter type must be specified");
-			if(!listener) throw new ArgumentError("parameter listener must be specified");
-			if(useCapture === undefined) useCapture = false;
-			if(isNaN(priority)) priority = 0;
-				else if(priority < 0) throw new ArgumentError("parameter priority must be a valid integer");
-
-			window.oncontextmenu = null; // enable right click by default
-			
-			// check for duplicate listeners
-			for(var i = 0; i < this._listeners.length; ++i) {
-				var obj = this._listeners[i];
-				if((obj.type == type) && (obj.listener == listener)) return null;
-
-				if(obj.type == MouseEvent.RIGHT_CLICK
-				|| obj.type == MouseEvent.RIGHT_MOUSE_DOWN
-				|| obj.type == MouseEvent.RIGHT_MOUSE_UP)
-					window.oncontextmenu = function() { return false; } // disable context menu if listening for right click
-			}
-			
-			this._listeners.push({
-				"type":type, 
-				"listener":listener,
-				"useCapture":useCapture,
-				"priority":priority,
-				"target":null,
-				"currentTarget":this,
-			});
-			
-			// put higher numbers first
-			this._listeners.sort(function(a, b) {
-				return b.priority - a.priority;
-			});
-		}
-	}
-	/**
-	 * using the capture phase doesn't actually work yet..
-	 */
-	com.flanvas.events.EventDispatcher.prototype.dispatchEvent = function(event) {
-		if(!event.target) event.target = this;
-		
-		for(var i in this._listeners) {
-			var listener = this._listeners[i];
-			
-			if((listener.type == event.type)) {
-				event.currentTarget = listener.currentTarget;
-				if(listener.listener instanceof Array) {
-					listener.listener[0][listener.listener[1]].call(listener.listener[0], event);
-				} else {
-					listener.listener.call(event.currentTarget, event);
-				}
-			}
-		}
-		
-		// fire bubbling events AFTER the original event has been fired.
-		if(event.bubbles) {
-			if(this.parent) this.parent.dispatchEvent(event);
-		}
-	}
-	com.flanvas.events.EventDispatcher.prototype.removeEventListener = function(type, listener) {
-		for(var i = 0; i < this._listeners.length; ++i) {
-			var obj = this._listeners[i]
-			if((obj.type == type) && (obj.listener == listener)) {
-				this._listeners.splice(i, 1);
-				return 0;
-			}
-		}
-		return 1;
-	}
-	
-	/**
-	 * BitmapFilter
-	 */
-	com.flanvas.filters.BitmapFilter = class extends Object {}
-	com.flanvas.filters.BitmapFilter.prototype.instruct = function(str) {
-		eval('var ctx = stage.canvas.getContext(stage._context)');
-		eval(str);
-		if(_f.traceDraw) trace(str);
-	}
-	
-	/**
-	 * DropShadowFilter
-	 */
-	com.flanvas.filters.DropShadowFilter = class extends com.flanvas.filters.BitmapFilter {
-		constructor(color, blur, offsetX, offsetY) {
-			super();
-
-			if(!color) color = 'rgb(0,0,0)';
-			if(!blur) blur = 2.0;
-			if(!offsetX) offsetX = 5.0;
-			if(!offsetY) offsetY = 5.0;
-			
-			this._blur = blur;
-			this._color = color;
-			this._offsetX = offsetX;
-			this._offsetY = offsetY;
-			
-			this.__defineGetter__('blur', function(val) {
-				this._blur = +val;
-			});
-			this.__defineSetter__('blur', function() {
-				return this._blur;
-			});
-			this.__defineGetter__('color', function() {
-				return this._color;
-			});
-			this.__defineSetter__('color', function(val) {
-				this._color = val;
-			});
-			this.__defineGetter__('offsetX', function() {
-				return this._offsetX;
-			});
-			this.__defineSetter__('offsetX', function(val) {
-				this._offsetX = +val;
-			});
-			this.__defineGetter__('offsetY', function() {
-				return this._offsetY;
-			});
-			this.__defineSetter__('offsetY', function(val) {
-				this._offsetX = +val;
-			});
-		}
-	}
-	com.flanvas.filters.DropShadowFilter.prototype.drawSelf = function() {
-		this.instruct('ctx.shadowOffsetX = this._offsetX;');
-		this.instruct('ctx.shadowOffsetY = this._offsetY;');
-		this.instruct('ctx.shadowBlur = this._blur;');
-		this.instruct('ctx.shadowColor = this._color;');
-	}
-	
-	/**
-	 * DisplayObject Class
-	 */
-	com.flanvas.display.DisplayObject = class extends com.flanvas.events.EventDispatcher {
-		constructor() {
-			super();
-
-			this._alpha = 1.0;
-			/**
-			 * stores the Rect which is the absloute bounds of the box. 
-			 * This box ends when there is no longer visual data for the object.
-			*/
-			this._boundingBox = new Rectangle(Infinity, Infinity, -Infinity, -Infinity);
-			/**
-			 * When the bounds are validated, no bounding box is re-drawn.
-			 * Bounds need validation otherwise a bounding box will appear to be wrong when
-			 * a DisplayObject has be rotated. This happens because rotation does not trigger
-			 * a general validation so boundsValidated was born for this purpose.
-			 */
-			this._boundsValidated = false;
-			this._filters = [];
-			this._last_mouse_down_time = undefined;
-			this._mask = undefined;
-			this._mouse_x = 0;
-			this._mouse_y = 0;
-			this._name = "";
-			/** 
-			 * The Source Offset is the offset from 0,0 for the source context of a display item.
-			 * For example: When a circle is drawn, 3/4 of the circle is draw outside the visible
-			 * area of the source context. the Source Offset allows the context to grow in size, but
-			 * keep the relative position of the 0,0 for the object.
-			 */
-			this._sourceOffset = new Point(Infinity, Infinity);
-			this._rotation = 0;
-			this._root = undefined;
-			this._stage = undefined;
-			this._scale_x = 1.0;
-			this._scale_y = 1.0;
-			this._show_bounding_box = false;
-			this._show_origin = false;
-			/**
-			 * _source holds the source context (canvas element) for the original drawing of this item.
-			 * The _source is only changed when drawing requires "validation" (changing color, adding graphics, etc)
-			 */
-			this._source = Utils.virtualContext(false);
-			this._transform;
-			this._x = 0;
-			this._y = 0;
-			this._validated = false;
-			
-			this.parent = undefined;
-			this.visible = true;
-			
-			var self = this;
-			this.__defineGetter__('absAlpha', function() {
-				if(this.parent) return this.parent.absAlpha * this.alpha;
-				return this.alpha;
-			});
-			this.__defineGetter__('absNumChildren', function() {
-			});
-			this.__defineGetter__('absDepth', function() {
-			});
-			this.__defineGetter__('absRotation', function() {
-				if(this.parent) return this.parent.absRotation + this.rotation;
-				return this.rotation;
-			});
-			this.__defineGetter__('absScaleX', function() {
-				if(this.parent) return this.parent.absScaleX * this.scaleX;
-				return this.scaleX;
-			});
-			this.__defineGetter__('absScaleY', function() {
-				if(this.parent) return this.parent.absScaleY * this.scaleY;
-				return this.scaleY;
-			});
-			this.__defineGetter__('absX', function() {
-				var dx = this.x;// + this.parent.absScaleX;
-				if(this.parent) {
-					var dy = this.y;// + this.parent.absScaleY;
-					// incorporate parent's rotation
-					var ld2p = Math.sqrt(dx*dx + dy*dy); // local
-					var gang = this.parent.absRotation / 180 * Math.PI; // global total rotation for parent
-					var latan2 = Math.atan2(dy, dx); // local atan2 rads
-					
-					//local
-					return this.parent.absX + Math.cos(latan2 + gang) * ld2p;
-				}
-				return dx;
-			});
-			this.__defineGetter__('absY', function() {
-				var dy = this.y;// + this.parent.absScaleY;
-				if(this.parent) {
-					// incorporate parent's rotation
-					var dx = this.x;// + this.parent.absScaleX;
-					var ld2p = Math.sqrt(dx*dx + dy*dy); // local
-					var gang = this.parent.absRotation / 180 * Math.PI; // global total rotation for parent
-					var latan2 = Math.atan2(dy, dx); // local atan2 rads
-					
-					//local
-					return this.parent.absY + Math.sin(latan2 + gang) * ld2p;
-				}
-				return dy;
-			});
-			this.__defineGetter__('alpha', function() {
-				return self._alpha;
-			});
-			this.__defineSetter__('alpha', function(val) {
-				if(isNaN(val)) throw new ArgumentError("Value must be a Number.");
-				
-				self._alpha = +val;
-				self.invalidate();
-			});
-			this.__defineGetter__('drawBoundingBox', function() {
-				return this._show_bounding_box;
-			});
-			this.__defineSetter__('drawBoundingBox', function(bool) {
-				this._show_bounding_box = bool;
-				this.invalidate();
-			});
-			/**
-			 * This allows the developer / designer to see the origin
-			 * of the DisplayObject they are working with
-			 */
-			this.__defineGetter__('drawOrigin', function() {
-				return self._show_origin;
-			});
-			this.__defineSetter__('drawOrigin', function(bool) {
-				self._show_origin = bool;
-				self.invalidate();
-			});
-			this.__defineGetter__('filters', function() {
-				return this._filters;
-			});
-			this.__defineSetter__('filters', function(arr) {
-				this._filters = arr;
-				self.invalidate();
-			});
-			this.__defineGetter__('height', function() {
-				if(this._boundingBox.width > -Infinity) return this._boundingBox.width * this.absScaleX;
-
-				//when height is not immediately available via the bounding box, use this as a plan b
-				var r = new Rectangle(0, 0, 0, 0);
-				if(self._children) {
-					for(var c = 0; c < self._children.length; ++c) {
-						if(self._children[c].y < r.y) r.y = self._children[c].y;
-						if(self._children[c].y + self._children[c].height > r.height) r.height = self._children[c].y + self._children[c].height;
-					}
-				}
-				
-				if(self.graphics._points) {
-					for(var p = 0; p < self.graphics._points.length; ++p) {
-						var pt = self.graphics._points[p];
-						var rp = self.pp(pt.x, pt.y);
-						if(rp.y - self.absY < r.y) r.y = rp.y - self.absY;
-						if(rp.y - self.absY > r.height) r.height = rp.y - self.absY;
-					}
-				}
-
-				return r.height * self.absScaleY;
-			});
-			this.__defineSetter__('height', function(val) {
-				if(isNaN(val)) throw new ArgumentError("Height must be a Number.");
-				if(this.height > 0) {
-					this._source.height = +val;
-					this.scaleY = +val / this.height;
-				} else this.scaleY = 0;
-				self.invalidate();
-			});
-			this.__defineGetter__('mask', function() {
-				return this._mask;
-			});
-			this.__defineSetter__('mask', function(obj) {
-				this._mask = obj;
-				
-			});
-			this.__defineGetter__('mouseX', function() {
-				return this.stage.mouseX - this.absX;
-			});
-			this.__defineGetter__('mouseY', function() {
-				return this.stage.mouseY - this.absY;
-			});
-			this.__defineGetter__('name', function(val) {
-				return self._name;
-			});
-			this.__defineSetter__('name', function(val) {
-				if(self.parent && self.name) self.parent[self.name] = undefined;
-				self._name = val;
-				if(self.parent) self.parent[self.name] = self;
-			});
-			this.__defineGetter__('root', function() {
-				return self._root;
-			});
-			this.__defineGetter__('rotation', function() {
-				return self._rotation;
-			});
-			this.__defineSetter__('rotation', function(val) {
-				self._rotation = +val;
-				this._boundsValidated = false;
-			});
-			this.__defineGetter__('stage', function() {
-				return self._stage;
-			});
-			this.__defineGetter__('transform', function() {
-				return self._transform;
-			});
-			this.__defineSetter__('transform', function(obj) {
-				obj._displayObject = this;
-				this._transform = obj;
-				this._boundsValidated = false;
-			});
-			this.__defineGetter__('x', function() {
-				if(this.parent) return this._x * this.parent.absScaleX;
-				return this._x;
-			});
-			this.__defineSetter__('x', function(val) {
-				self._x = +val;
-				this._boundsValidated = false;
-			});
-			this.__defineGetter__('y', function() {
-				if(this.parent) return this._y * this.parent.absScaleY;
-				return this._y;
-			});
-			this.__defineSetter__('y', function(val) {
-				self._y = +val;
-				this._boundsValidated = false;
-			});
-			this.__defineGetter__('width', function() {
-				if(this._boundingBox.width > -Infinity) return this._boundingBox.width * this.absScaleX;
-
-				//when width is not immediately available via the bounding box, use this as a plan b
-				var r = new Rectangle(0, 0, 0, 0);
-				if(this._children) {
-					for(var c = 0; c < this._children.length; ++c) {
-						if(this._children[c].x < r.x) r.x = this._children[c].x;
-						if(this._children[c].x + this._children[c].width > r.width) r.width = this._children[c].x + this._children[c].width;
-					}
-				}
-				
-				if(this.graphics._points) {
-					for(var p = 0; p < this.graphics._points.length; ++p) {
-						var pt = this.graphics._points[p];
-						var rp = this.pp(pt.x, pt.y);
-						if(rp.x - this.absX < r.x) r.x = rp.x - this.absX;
-						if(rp.x - this.absX > r.width) r.width = rp.x - this.absX;
-					}
-				}
-				
-				return r.width * this.absScaleX;
-			});
-			this.__defineSetter__('width', function(val) {
-				if(isNaN(val)) throw new ArgumentError("value must be a number");
-				if(this.width > 0) {
-					this._source.width = +val;
-					this.scaleX = +val / this.width;
-				} else this.scaleX = 0;
-				this.invalidate();
-			});
-			this.__defineGetter__('scaleX', function() {
-				return this._scale_x;
-			});
-			this.__defineSetter__('scaleX', function(val) {
-				if(isNaN(val) || !isFinite(val)) throw new ArgumentError("value must be a number");
-				this._scale_x = +val;
-				this.invalidate();
-			});
-			this.__defineGetter__('scaleY', function() {
-				return this._scale_y;
-			});
-			this.__defineSetter__('scaleY', function(val) {
-				if(isNaN(val)) throw new ArgumentError("value must be a number");
-				this._scale_y = +val;
-				this.invalidate();
-			});
-			
-			this.name = _f.genId();
-			
-			this.graphics = new Graphics();
-			this.graphics.displayObject = this;
-			
-			var self = this;
-			this.addEventListener(Event.ADDED_TO_STAGE, function(event) {
-				self._root = _f;
-				self._stage = _f.stage;
-			});
-			this.addEventListener(Event.REMOVED, function(event) {
-				self._root = undefined;
-				self.parent[event.target.name] = undefined;
-			});
-			this.addEventListener(Event.REMOVED_FROM_STAGE, function(event) {
-				self.parent = undefined;	
-			});
-
-			this.transform = new Transform();
-
-			//this.drawOrigin = true;
-			//this.drawBoundingBox = true;
-			//this.drawStageObjects = true;
-		}
-	}
-	com.flanvas.display.DisplayObject.prototype.drawSelf = function() {
-		if(this.visible && this.root) {
-			var arr = this.graphics.data;
-			//var ctx = _f.stage.ctx;
-			var ctx = this._source.getContext("2d");
-			
-			// draw graphics
-			if(this.visible)  {
-				if(!this._validated) {
-					// validate this item.
-					this._validated = true;
-
-					/**
-					 * I'm using this to define gradients used by SVG
-					 */
-					for(var i in Graphics.gradients) {
-						for(var ii in Graphics.gradients[i]) {
-							try {
-								var lave = Graphics.gradients[i][ii];
-								eval(lave);
-							} catch(e) {
-								new Error(e);
-							}
-						}
-					}
-					
-					// draw filters
-					for(i in this.filters) {
-						this.filters[i].drawSelf();
-						if(_f.traceDraw) trace(this.filters[i]._instructions[j]);
-					}
-
-					this.updateSourceOffset(); // this will take an object with multiple dras and still find the correct source offset
-					this.updateBoundingBox();
-
-					/**
-					 * before the new draw, make sure the sources are snug and concise
-					 */
-					this._source.width = this._boundingBox.width;
-					this._source.height = this._boundingBox.height;
-
-					for(var i in arr) {
-						try {
-							if(arr[i] instanceof Array) {
-								var cmd = arr[i][0];
-								switch(cmd) {
-									case Instruction.ARC:
-										// offset.x < x + radius
-										var radius = arr[i][3];
-
-										// [Instruction.ARC, x, y, radius, start_angle, end_angle, anti_clockwise]
-
-										// before using transforms
-										//var pt = this.pp(arr[i][1], arr[i][2]);
-										ctx.arc(0 + radius, 0 + radius, radius, arr[i][4], arr[i][5], arr[i][6]);
-										//ctx.arc(this._sourceOffset.x + arr[i][1], this._sourceOffset.y + arr[i][2], arr[i][3], arr[i][4], arr[i][5], arr[i][6]);
-									break;
-									case Instruction.BEGINPATH:
-										// [Instruction.BEGINPATH]
-										ctx.beginPath();
-									break;
-									case Instruction.BEZIERCURVETO:
-										// [Instruction.BEZIERCURVETO, cp1x, cp1y, cp2x, cp2y, x, y]
-										var cp1 = this.pp(arr[i][1], arr[i][2]);
-										var cp2 = this.pp(arr[i][3], arr[i][4]);
-										var pt = this.pp(arr[i][5], arr[i][6]);
-										ctx.bezierCurveTo(cp1.x, cp1.y, cp2.x, cp2.y, pt.x, pt.y);
-
-										//ctx.bezierCurveTo(arr[i][1], arr[i][2], arr[i][3], arr[i][4], arr[i][5], arr[i][6]);
-									break;
-									case Instruction.CLIP:
-										// [Instruction.CLIP]
-										ctx.clip();
-									break;
-									case Instruction.CLOSEPATH:
-										// [Instruction.CLOSEPATH]
-										ctx.closePath();
-									break;
-									case Instruction.FILL:
-										// [Instruction.FILL]
-										ctx.fill();
-									break;
-									case Instruction.FILLSTYLE:
-										// [Instruction.FILLSTYLE, Utils.rgba(val)]
-										ctx.fillStyle = this.graphics.compileStyle(arr[i][1]);
-									break;
-									case Instruction.LINECAP:
-										// [Instruction.LINECAP, val]
-										ctx.lineCap = arr[i][1];
-									break;
-									case Instruction.LINEJOIN:
-										// [Instruction.LINEJOIN]
-										ctx.lineJoin = arr[i][1];
-									break;
-									case Instruction.LINETO:
-										// [Instruction.LINETO, x, y]
-										//var pt = this.pp(arr[i][1], arr[i][2]);
-										//ctx.lineTo(pt.x, pt.y);
-										
-										//ctx.lineTo(arr[i][1], arr[i][2]);
-
-										var x = arr[i][1];
-										var y = arr[i][2];
-
-										x -= this._sourceOffset.x;
-										y -= this._sourceOffset.y;
-
-										ctx.lineTo(x, y);
-									break;
-									case Instruction.LINEWIDTH:
-										// [Instruction.LINEWIDTH, val]
-										var w = arr[i][1];
-
-										ctx.lineWidth = w;
-									break;
-									case Instruction.MITERLIMIT:
-										// [Instruction.MITERLIMIT, val]
-										ctx.miterLimit = arr[i][1];
-									break;
-									case Instruction.MOVETO:
-										// [Instruction.MOVETO, x, y]
-										
-										//var pt = this.pp(arr[i][1], arr[i][2]);
-										//ctx.moveTo(pt.x, pt.y);
-
-										//ctx.moveTo(arr[i][1] - this._sourceOffset.x, arr[i][2] - this._sourceOffset.y);
-
-										var x = arr[i][1];
-										var y = arr[i][2];
-										//this.name == "boxu3" ? trace(x, this._sourceOffset, this._sourceOffset.x, x - this._sourceOffset.x) :0;
-
-										x -= this._sourceOffset.x;
-										y -= this._sourceOffset.y;
-
-										ctx.moveTo(x, y);
-									break;
-									case Instruction.QUADRATICCURVETO:
-										// [Instruction.QUADRATICCURVETO, cpx, cpy, x, y]
-										var cp = pp(arr[i][1], arr[i][2]);
-										var pt = pp(arr[i][3], arr[i][4]);
-										ctx.quadraticCurveTo(cp.x, cp.y, pt.x, pt.y);
-									break;
-									case Instruction.STROKE:
-									// [Instruction.STROKE]
-										ctx.stroke();
-									break;
-									case Instruction.STROKESTYLE:
-									// [Instruction.STROKESTYLE, val]
-										ctx.strokeStyle = this.graphics.compileStyle(arr[i][1]);
-									break;
-									case Instruction.TEXTFIELD:
-										// [Instruction.TEXTFIELD]
-										if(this.background) {
-											ctx.fillStyle = this.backgroundColor;
-											//ctx.fillRect(this.absX, this.absY, this.width + com.flanvas.text.TextField.PADDING.top + com.flanvas.text.TextField.PADDING.bottom, this.height + com.flanvas.text.TextField.PADDING.top + com.flanvas.text.TextField.PADDING.bottom);
-											ctx.fillRect(0, 0, this.width + this.padding.left + this.padding.right, this.height + this.padding.top + this.padding.bottom);
-										}
-										if(this.border) {
-											ctx.strokeStyle = this.borderColor;
-											ctx.lineWidth = 1;
-											//ctx.strokeRect(this.absX, this.absY, this.width + com.flanvas.text.TextField.PADDING.left + com.flanvas.text.TextField.PADDING.right, this.height + com.flanvas.text.TextField.PADDING.top + com.flanvas.text.TextField.PADDING.bottom);
-											ctx.strokeRect(0, 0, this.width + this.padding.left + this.padding.right, this.height + this.padding.top + this.padding.bottom);
-										}
-										
-										ctx.font = this.font;
-										ctx.fillStyle = this.graphics.compileStyle(this.textColor);
-										ctx.textAlign = this.autoSize;
-										
-										/**
-										 * #warning This part needs mas work. Not the proper way to wrap text
-										 */
-										var text_Arr = this.text.split('\n');
-										if(text_Arr.length > 1) {
-											for(j = 0; j < text_Arr.length; ++j) {
-												//ctx.fillText(text_Arr[j], this.absX + com.flanvas.text.TextField.PADDING.left, this.absY + this.height + (this.size * j), this.width);
-												ctx.fillText(text_Arr[j], this.padding.left, this.height + (this.size * j), this.width);
-											}
-										} else {
-											// no wrap
-											//ctx.fillText(this.text, this.absX + com.flanvas.text.TextField.PADDING.left, this.absY + this.height, this.width);
-											ctx.fillText(this.text, 0 - this._sourceOffset.x, this.height, this.width);
-										}
-									
-										if(this._cursor_visible) {
-											var w = this.absX + ctx.measureText(this.text.substr(0, this.caretIndex)).width + this.padding.left;
-											ctx.beginPath();
-											ctx.moveTo(w, this.padding.top);
-											ctx.lineTo(w, this.height - this.padding.top);
-											ctx.closePath();
-											ctx.stroke();
-										}
-									break;
-								}
-								
-								if(stage.drawStageObjects) {
-									try {
-										document.replaceChild(document.getElementById(this.name), this._source);
-									} catch(e) {
-										var self = this;
-										this._source.setAttribute("id", this.name);
-										var defaultStyle = function() {
-											self._source.setAttribute("style", "display:block; border:1px dotted gray; margin:2px 0; padding:5px;");
-										};
-										this._source.addEventListener("mouseover", function(){
-											self._source.setAttribute("style", "display:block; border:none; margin:3px 1px; padding:5px;");
-										});
-										this._source.addEventListener("mouseout", defaultStyle);
-										defaultStyle();
-										document.body.appendChild(this._source);
-									}
-								}
-							} else {
-								eval(arr[i]);
-							}
-							if(_f.traceDraw) trace(arr[i]);
-						} catch(e) {
-							throw new Error(e.print + "; " + arr[i]);
-						}
-					}
-				} else {
-					// just draw the existing DisplayObject
-					if(this._source.height > 0 && this._source.width > 0) {
-						// TODO m11 through m22 will need to be used for transformation changes.
-						var m11,m12,m21,m22,x,y;
-						m11 = this.absScaleX;
-						m12 = 0;
-						m21 = 0;
-						m22 = this.absScaleY;
-						x = this.x;// - this._sourceOffset.x;
-						y = this.y;// - this._sourceOffset.y;
-
-						
-						if(this.parent) {
-							// incorporate parent's rotation
-							var dx = this.x;
-							var dy = this.y;
-							var ld2p = Math.sqrt(dx*dx + dy*dy); // local
-							var gang = this.parent.absRotation / 180 * Math.PI; // global total rotation (not including this)
-							var latan2 = Math.atan2(dy, dx); // local atan2 rads
-							
-							// adding local rot with parent+ rot to get the total rotation
-							x = this.parent.absX + Math.cos(latan2 + gang) * ld2p;				
-							y = this.parent.absY + Math.sin(latan2 + gang) * ld2p;
-						}
-						
-						_f.stage.ctx.save();
-						// #warning establish a valid transform (similar to as3)
-						_f.stage.ctx.setTransform(m11,m12,m21,m22,x,y);
-						_f.stage.ctx.rotate(this.absRotation * Math.PI / 180);
-						_f.stage.ctx.drawImage(this._source, this._sourceOffset.x, this._sourceOffset.y);
-						_f.stage.ctx.restore();
-					}
-				}
-				
-				try {
-					this._is_mouse_in_path = ctx.isPointInPath(this.stage.mouseX, this.stage.mouseY);
-				} catch(e) {
-					throw new Error(e);
-				}
-				
-				// clean up all colors and strokes for so items drawn next don't get confused.
-				// Note- I added this because shadows were being added to everything
-				ctx.fillStyle = "rgba(0,0,0,0)";
-				ctx.strokeStyle = "rgba(0,0,0,0)";
-				ctx.shadowColor = "rgba(0,0,0,0)";
-			}
-			
-			if(this.visible) {
-				/**
-				 * continue the drawing command to all the children
-				 * AFTER this object has drawn. This way children will 
-				 * be displayed over the top of the parent.
-				 * 
-				 * only applies to DisplayObjectContainer subclasses.
-				 */
-				for(var i = 0; i < this.numChildren; ++i) this.getChildAt(i).drawSelf();
-
-				var ctx = stage.ctx;
-				
-				/** 
-				 * allows the developer to set a flag which shows the bounding box by
-				 * representation of red lines resembline a box.
-				 */
-				!this._boundsValidated && this.updateBoundingBox();
-				if(this.drawBoundingBox) {
-					var size = 1;
-
-					var d = [];
-					var r = [];
-					var xx, yy, xxw, yyh;
-
-					xx = this.absX + this._boundingBox.x;
-					yy = this.absY + this._boundingBox.y;
-					xxw = this.absX + this._boundingBox.x + this._boundingBox.width;
-					yyh = this.absY + this._boundingBox.y + this._boundingBox.height;
-
-					ctx.lineWidth = 1;
-					ctx.strokeStyle = "rgb(255,0,0)";
-					ctx.beginPath();
-					ctx.moveTo(xx, yy);
-					ctx.lineTo(xxw, yy);
-					ctx.lineTo(xxw, yyh);
-					ctx.lineTo(xx, yyh);
-					ctx.lineTo(xx, yy);
-					ctx.stroke();
-				}
-
-				/**
-				 * allows the developer to set a flag which shows the origin (0, 0) by
-				 * representation of a small black +
-				 */
-				if(this.drawOrigin) {
-					var size = 3;
-
-					ctx.globalCompositeOperation = "xor";
-					ctx.lineWidth = 1;
-					ctx.strokeStyle = "rgb(0,0,0)";
-					ctx.beginPath();
-					ctx.moveTo(this.absX, this.absY - size);
-					ctx.lineTo(this.absX, this.absY + size);
-					ctx.moveTo(this.absX - size, this.absY);
-					ctx.lineTo(this.absX + size, this.absY);
-					ctx.stroke();
-					ctx.globalCompositeOperation = "source-over";
-				}
-			}
-		}
-	}
-	com.flanvas.display.DisplayObject.prototype.getBounds = function() {
-		var r = new Rectangle(0, 0, 0, 0);
-
-		if(this.graphics._points) {
-			for(var p = 0; p < this.graphics._points.length; ++p) {
-				var pt = this.graphics._points[p];
-				var rp = this.pp(pt.x, pt.y);
-				if(rp.x - this.absX < r.x) r.x = rp.x - this.absX;
-				if(rp.x - this.absX > r.width) r.width = rp.x - this.absX;
-				if(rp.y - self.absY < r.y) r.y = rp.y - self.absY;
-				if(rp.y - self.absY > r.height) r.height = rp.y - self.absY;
-			}
-		}
-
-		return r;
-	}
-	com.flanvas.display.DisplayObject.prototype.globalToLocal = function(point) {
-		if(!(point instanceof Point)) throw new ArgumentError("A Point is required.");
-		var pt = new Point(point.x - this.absX, point.y - this.absY);
-		pt.oldx = point.x;
-		pt.absx = this.absX;
-		return pt;
-	}
-	com.flanvas.display.DisplayObject.prototype.hitTestPoint = function(x, y, shapeFlag) {
-		if(shapeFlag === undefined) shapeFlag = false;
-
-		if(!shapeFlag) {
-			if(x > this._boundingBox.x
-			&& x < this.width + this._boundingBox.x
-			&& y > this._boundingBox.y
-			&& y < this.height + this._boundingBox.y) {
-				return true;
-			}
+function parseColor(val, alpha, legacyRGBA) {
+	const out = { r: 0, g: 0, b: 0, a: alpha === undefined ? 1 : +alpha };
+	if (val === undefined || val === null || val === '') return out;
+	if (typeof val === 'number' || (typeof val === 'string' && /^\s*(0x)?[0-9a-f]+\s*$/i.test(val) && /^\s*0x/i.test(val))) {
+		let n = typeof val === 'number' ? val : parseInt(val, 16);
+		if (legacyRGBA && n > 0xffffff) {
+			out.r = (n >>> 24) & 255; out.g = (n >>> 16) & 255; out.b = (n >>> 8) & 255;
+			out.a *= (n & 255) / 255;
 		} else {
-			throw new Error("Performing a hit test by pixel has not been implemented yet.");
-		}
-
-		return false;
-	}
-	com.flanvas.display.DisplayObject.prototype.invalidate = function() {
-		this._validated = false;
-	}
-	com.flanvas.display.DisplayObject.prototype.localToGlobal = function(point) {
-		if(point === undefined) throw new ArgumentError("A Point is required");
-		return new Point(point.x + this.absX, point.y + this.absY);
-	}
-	// 
-	/**
-	 * pp is short for Presentation Point
-	 * 
-	 * Takes an x and y inside the object and spits out a point
-	 * that has been effect by all the properties of the object
-	 * such as parents location, scale and rotation
-	 */
-	com.flanvas.display.DisplayObject.prototype.pp = function(x, y) {
-		var to_x = x, to_y = y;
-		var o = this;
-		while(o) {
-			var ang, hyp, rads;
-		
-			rads = Math.atan2(y, x);
-			// this next line was commented out when rotation started using ctx.rotate
-			//rads += o.rotation / 180 * Math.PI;
-			
-			//hyp = Math.sqrt(Math.pow(x,2) + Math.pow(y,2));
-			// below is a little faster
-			hyp = Math.sqrt(x*x + y*y);
-			
-			to_x = hyp * Math.cos(rads) * o.scaleX;
-			to_y = hyp * Math.sin(rads) * o.scaleY;
-			
-			to_x += o.x;
-			to_y += o.y;
-			
-			o = o.parent;
-		}
-		
-		// !! move this to an array of [x,y] as it will be a bit faster
-		var r = {'x':to_x, 'y':to_y};
-
-		// code below was messing up relative path instructions for SVG
-		/*if(this._sourceOffset.x == Infinity) {
-			this._sourceOffset.x = this.x;
-			throw new Error("A source offset property is Infinity");
-		}
-		if(this._sourceOffset.y == Infinity) {
-			this._sourceOffset.y = this.y;
-			throw new Error("A source offset property is Infinity");
-		}
-		r.x += this._sourceOffset.x;
-		r.y += this._sourceOffset.y;*/
-
-		return r;
-	}
-	com.flanvas.display.DisplayObject.prototype.updateBoundingBox = function() {
-		this._boundsValidated = true;
-		this._boundingBox = new Rectangle(Infinity, Infinity, -Infinity, -Infinity);
-
-		for(var i = 0; i < this.graphics.data.length; ++i) {
-			var arr = this.graphics.data[i];
-			var cmd = arr[0];
-			switch(cmd) {
-				case Instruction.ARC:
-					// [Instruction.ARC, x, y, radius, start_angle, end_angle, anti_clockwise]
-					var x = arr[1];
-					var y = arr[2];
-					var radius = arr[3];
-					if(x - radius * this.absScaleX < this._boundingBox.x) this._boundingBox.x = x - radius * this.absScaleX;
-					if(y - radius * this.absScaleY < this._boundingBox.y) this._boundingBox.y = y - radius * this.absScaleY;
-					if(radius*2 * this.absScaleX > this._boundingBox.width) this._boundingBox.width = radius*2 * this.absScaleX;
-					if(radius*2 * this.absScaleY > this._boundingBox.height) this._boundingBox.height = radius*2 * this.absScaleY;
-
-					//if(this.name == "circ0") trace(x, y);
-				break;
-				case Instruction.BEGINPATH:
-					// [Instruction.BEGINPATH]
-				break;
-				case Instruction.BEZIERCURVETO:
-					// [Instruction.BEZIERCURVETO, cp1x, cp1y, cp2x, cp2y, x, y]
-				break;
-				case Instruction.LINECAP:
-					// [Instruction.LINECAP, val]
-				break;
-				case Instruction.LINEJOIN:
-					// [Instruction.LINEJOIN]
-				break;
-				break;
-				case Instruction.LINEWIDTH:
-					// [Instruction.LINEWIDTH, val]
-					var w = arr[1];
-
-					if(w > this._boundingBox.width) this._boundingBox.width = w;
-					if(w > this._boundingBox.height) this._boundingBox.height = w;
-				break;
-				case Instruction.MITERLIMIT:
-					// [Instruction.MITERLIMIT, val]
-				break;
-				case Instruction.LINETO:
-					// [Instruction.LINETO, x, y]
-				case Instruction.MOVETO:
-					// [Instruction.MOVETO, x, y]
-					var x = arr[1];
-					var y = arr[2];
-					var d = Math.sqrt(x*x + y*y); // distance to point from 0,0
-					var r = Math.atan2(y, x) + (this.absRotation / 180 * Math.PI);// radians to the point from 0,0
-
-					x = Math.cos(r) * d;
-					y = Math.sin(r) * d;
-
-					if(x < this._boundingBox.x) this._boundingBox.x = x;
-					if(y < this._boundingBox.y) this._boundingBox.y = y;
-					//if(Math.abs(x) > this._boundingBox.width) this._boundingBox.width = Math.abs(x);
-					//if(Math.abs(y) > this._boundingBox.height) this._boundingBox.height = Math.abs(y);
-				break;
-				case Instruction.QUADRATICCURVETO:
-					// [Instruction.QUADRATICCURVETO, cpx, cpy, x, y]
-				break;
-				case Instruction.STROKE:
-					// [Instruction.STROKE]
-				break;
-				case Instruction.STROKESTYLE:
-					// [Instruction.STROKESTYLE, val]
-				break;
-				case Instruction.TEXTFIELD:
-					// [Instruction.TEXTFIELD]
-					var ctx = Utils.virtualContext();
-					ctx.font = this.font;
-					var w = ctx.measureText(this.text).width;
-					var h = +this.size.replace(/\D/g, ''); // get the line height
-					var m = this.size.match(/\n/g);
-					if(m && m.length > 0) h *= m.length;
-					h += this.padding.bottom;
-					
-					// !! THE NEXT TWO LINES ARE PROBABLY WRONG
-					this._boundingBox.x = 0;
-					this._boundingBox.y = 0;
-
-					if(w > this._boundingBox.width) this._boundingBox.width = w;
-					if(h > this._boundingBox.height) this._boundingBox.height = h;
-
-					ctx = null;
-				break;
-			}
-		}
-
-		// find the longest lines inside the graphics to decide bounding box width and height
-		for(var i = 0; i < this.graphics._points.length; ++i) {
-			var ptA = this.graphics._points[i];
-			for(var j = 0; j < this.graphics._points.length; ++j) {
-				var ptB = this.graphics._points[j];
-				var xA = ptA.x - this._sourceOffset.x;
-				var yA = ptA.y - this._sourceOffset.y;
-				var xB = ptB.x - this._sourceOffset.x;
-				var yB = ptB.y - this._sourceOffset.y;
-				var d = Math.sqrt(Math.pow(xB - xA, 2) + Math.pow(yB - yA, 2)); // distance from ptA to ptB
-				var r = Math.atan2(yB - yA, xB - xA) + (this.absRotation / 180 * Math.PI);// radians regarding the relationship of ptA and ptB
-				
-				if(Math.abs(Math.cos(r) * d) * this.absScaleX > this._boundingBox.width) this._boundingBox.width = Math.abs(Math.cos(r) * d) * this.absScaleX;
-				if(Math.abs(Math.sin(r) * d) * this.absScaleY > this._boundingBox.height) this._boundingBox.height = Math.abs(Math.sin(r) * d) * this.absScaleY;
-			}
-		}
-	}
-	/**
-	 * This updates the offset for drawing (different than the origin).
-	 * This is needed since a circle is drawn from the center so you have to set a drawing off set of the radius.
-	 * The same will need to be done for awkward shapes. Anything that has a drawing center other than top-left
-	 */
-	com.flanvas.display.DisplayObject.prototype.updateSourceOffset = function() {
-		this._sourceOffset = new Point(Infinity, Infinity);
-
-		for(var i = 0; i < this.graphics._data.length; ++i) {
-			var arr = this.graphics._data[i];
-			var cmd = arr[0];
-			switch(cmd) {
-				case Instruction.ARC:
-					// [Instruction.ARC, x, y, radius, start_angle, end_angle, anti_clockwise]
-					var x = arr[1], y = arr[2], radius = arr[3];
-					if(x - radius < this._sourceOffset.x) this._sourceOffset.x = x - radius;
-					if(y - radius < this._sourceOffset.y) this._sourceOffset.y = y - radius;
-				break;
-				case Instruction.BEGINPATH:
-					// [Instruction.BEGINPATH]
-				break;
-				case Instruction.BEZIERCURVETO:
-					// [Instruction.BEZIERCURVETO, cp1x, cp1y, cp2x, cp2y, x, y]
-				break;
-				case Instruction.LINECAP:
-					// [Instruction.LINECAP, val]
-				break;
-				case Instruction.LINEJOIN:
-					// [Instruction.LINEJOIN]
-				break;
-				break;
-				case Instruction.LINEWIDTH:
-					// [Instruction.LINEWIDTH, val]
-				break;
-				case Instruction.MITERLIMIT:
-					// [Instruction.MITERLIMIT, val]
-				break;
-				case Instruction.LINETO:
-					// [Instruction.LINETO, x, y]
-				case Instruction.MOVETO:
-					// [Instruction.MOVETO, x, y]
-					var x = arr[1];
-					var y = arr[2];
-
-					if(x < this._sourceOffset.x) this._sourceOffset.x = x;
-					if(y < this._sourceOffset.y) this._sourceOffset.y = y;
-
-					//if(this.name == "boxu3") trace(this._sourceOffset, this._sourceOffset.x);
-				break;
-				case Instruction.QUADRATICCURVETO:
-					// [Instruction.QUADRATICCURVETO, cpx, cpy, x, y]
-				break;
-				case Instruction.STROKE:
-					// [Instruction.STROKE]
-				break;
-				case Instruction.STROKESTYLE:
-					// [Instruction.STROKESTYLE, val]
-				break;
-				case Instruction.TEXTFIELD:
-					// [Instruction.TEXTFIELD]
-
-					var ctx = Utils.virtualContext();
-					ctx.font = this.font;
-					var w = ctx.measureText(this.text).width;
-
-					switch(this.autoSize) {
-						case com.flanvas.text.TextFieldAutoSize.LEFT:
-						case com.flanvas.text.TextFieldAutoSize.NONE:
-						case com.flanvas.text.TextFieldAutoSize.START:
-							if(0 < this._sourceOffset.x) this._sourceOffset.x = 0;
-						break;
-						case com.flanvas.text.TextFieldAutoSize.CENTER:
-							if(0-w/2 < this._sourceOffset.x) this._sourceOffset.x = 0-w/2;
-							// #warning work height
-						break;
-						case com.flanvas.text.TextFieldAutoSize.RIGHT:
-						case com.flanvas.text.TextFieldAutoSize.END:
-							if(0-w < this._sourceOffset.x) this._sourceOffset.x = 0-w;
-						break;
-					}
-
-					if(0 < this._sourceOffset.y) this._sourceOffset.y = 0;
-
-					ctx = null;
-					// delete ctx;
-				break;
-			}
-		}
-	}
-	var DisplayObject = com.flanvas.display.DisplayObject;
-	
-	/**
-	 * Transform Class
-	 */
-	var Transform = class {
-		constructor() {
-			this._displayObject;
-			
-			this.__defineGetter__('colorTransform', function() {
-				return this._colorTransform;
-			});
-			this.__defineSetter__('colorTransform', function(obj) {
-				obj._transform = this;
-				this._colorTransform = obj;
-			});
-
-			this.colorTransform = new ColorTransform();
-		}
-	}
-	
-	/**
-	 * ColorTransform Class
-	 */
-	var ColorTransform = class {
-		constructor() {
-			this._transform;
-			this._color = undefined;
-			
-			this.__defineGetter__('color', function() {
-				return this._color;
-			});
-			this.__defineSetter__('color', function(val) {
-				this._color = Utils.rgba(val);
-				
-				var s = this._transform._displayObject._source.getContext("2d");
-				s.fillStyle = this._color;
-				s.fillRect(0, 0, s.width, s.height);
-				s.fill();
-			});
-		}
-	}
-	
-	/**
-	 * Bitmap Class
-	 */
-	com.flanvas.display.Bitmap = class extends com.flanvas.display.DisplayObject {
-		constructor(bitmapData) {
-			this._bitmapData = bmpd;
-			this._shear = {};
-			
-			this.__defineGetter__('bitmapData', function() {
-				return this._bitmapData;
-			});
-			this.__defineSetter__('bitmapData', function(obj) {
-				if(obj === undefined) throw new ArgumentError("obj must be defined");
-				this._bitmapData = obj;
-			});
-			this.__defineGetter__('height', function() {
-				return this.bitmapData.height * this.absScaleY;
-			});
-			this.__defineGetter__('width', function() {
-				return this.bitmapData.width * this.absScaleX;
-			});
-			this.__defineGetter__('presentationData', function() {
-				if(this.absAlpha != this.bitmapData.alpha) this.bitmapData.alpha = this.absAlpha;
-				
-				return this.bitmapData._imageData;
-			});
-			
-			this.graphics.instruction("try{ ctx.drawImage(this.presentationData, 0, 0, this.presentationData.width, this.presentationData.height, this.absX, this.absY, this.width, this.height); } catch(e) {}");
-			this.graphics.instruction("if(this._shear.m11) ctx.transform(this._shear.m11, this._shear.m12, this._shear.m21, this._shear.m22, 0, 0);");
-		}
-	}
-	com.flanvas.display.Bitmap.prototype.shear = function() {
-		// m21 controls the overall skew
-		this._shear.m11 = 1;
-		this._shear.m12 = 0;
-		this._shear.m21 = 1;
-		this._shear.m22 = 1;
-		
-		
-		//stage.canvas.getContext(stage._context).transform(m11, m12, m21, m22, dx, dy);
-	}
-	var Bitmap = com.flanvas.display.Bitmap;
-	
-	/**
-	 * InteractiveObject Class
-	 */
-	com.flanvas.display.InteractiveObject = class extends com.flanvas.display.DisplayObject {
-		constructor() {
-			super();
-
-			this._is_mouse_in_path = false;
-			this._mouse_enabled = true;
-
-			this.__defineGetter__('mouseEnabled', function() {
-				return this._mouse_enabled;
-			});
-			this.__defineSetter__('mouseEnabled', function(bool) {
-				this._mouse_enabled = bool;
-			});
-			
-			var self = this;
-			this.addEventListener(FocusEvent.FOCUS_IN, function(event) {});
-			this.addEventListener(FocusEvent.FOCUS_OUT, function(event) {});
-			this.addEventListener(MouseEvent.MOUSE_DOWN, function(event) {
-				self._last_mouse_down_time = Utils.getTimer();
-			});
-			this.addEventListener(MouseEvent.MOUSE_UP, function(event) {
-				if(self._last_mouse_down_time + 200 > Utils.getTimer()) self.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true, false, this.mouseX, this.mouseY));
-			});
-			this.addEventListener(MouseEvent.ROLL_OUT, function(event) {
-				if(self.buttonMode && self.useHandCursor) {
-					document.body.style.cursor = 'default';
-				}
-			});
-			this.addEventListener(MouseEvent.ROLL_OVER, function(event) {
-				if(self.buttonMode && self.useHandCursor) {
-					document.body.style.cursor = 'pointer';
-				}
-			});
-		}
-	}
-	com.flanvas.display.InteractiveObject.prototype.isMouseTarget = function() {
-		if(!this.mouseEnabled) return false;
-		//if(this._is_mouse_in_path) return true;
-
-		if(this.numChildren <= 0) return this.hitTestPoint(this.mouseX, this.mouseY, false);
-
-		for(var i = 0; i < this.numChildren; ++i) {
-			var c = this.getChildAt(i);
-			if(c.isMouseTarget()) return c;
-			//if(c.hitTestPoint(c.mouseX, c.mouseY, false)) return c;
-		}
-		
-		return false;
-	}
-	var InteractiveObject = com.flanvas.display.InteractiveObject;
-	
-	/** 
-	 * TextFieldAutoSize Class
-	 */
-	com.flanvas.text.TextFieldAutoSize = {};
-	com.flanvas.text.TextFieldAutoSize.NONE = 'none';
-	com.flanvas.text.TextFieldAutoSize.LEFT = 'left';
-	com.flanvas.text.TextFieldAutoSize.CENTER = 'center';
-	com.flanvas.text.TextFieldAutoSize.RIGHT = 'right';
-	com.flanvas.text.TextFieldAutoSize.START = 'start';
-	com.flanvas.text.TextFieldAutoSize.END = 'end';
-	var TextFieldAutoSize = com.flanvas.text.TextFieldAutoSize;
-	
-	/**
-	 * TextFieldType Class
-	 */
-	com.flanvas.text.TextFieldType = {};
-	com.flanvas.text.TextFieldType.DYNAMIC = 'dynamic';
-	com.flanvas.text.TextFieldType.INPUT = 'input';
-	var TextFieldType = com.flanvas.text.TextFieldType;
-	
-	/**
-	 * TextField Class
-	 */
-	com.flanvas.text.TextField = class extends com.flanvas.display.InteractiveObject {
-		constructor() {
-			super();
-
-			this._activate_cursor_interval_id = undefined;
-			this._autoSize = com.flanvas.text.TextFieldAutoSize.START;
-			this._background = false;
-			this._backgroundColor = 'rgb(255,255,255)';
-			this._border = false;
-			this._border_color = 'rgb(0,0,0)';
-			this._caret_index = 0;
-			this._cursor_visible = false;
-			this._font = 'Arial';
-			this._height = 100;
-			this._word_wrap = false;
-			this._selection = undefined;
-			this._size = '12px';
-			this._text = [''];
-			this._textColor = 'rgb(0,0,0)';
-			this._type = TextFieldType.DYNAMIC;
-			this._width = 100;
-			
-			this.__defineGetter__('autoSize', function() {
-				return this._autoSize;
-			});
-			this.__defineSetter__('autoSize', function(str) {
-				if(!str) throw new Error('The value must be a valid string.');
-				
-				// NONE and START are the same
-				if(str == com.flanvas.text.TextFieldAutoSize.NONE) str = com.flanvas.text.TextFieldAutoSize.START;
-				
-				this._autoSize = str;
-			});
-			this.__defineSetter__('border', function(val) {
-				this._border = val;
-			});
-			this.__defineGetter__('border', function() {
-				return this._border;
-			});
-			this.__defineSetter__('borderColor', function(val) {
-				this._border_color = val;
-				this.invalidate();
-			});
-			this.__defineGetter__('borderColor', function() {
-				return this._border_color;
-			});
-			this.__defineGetter__('caretIndex', function() {
-				return this._caret_index;
-			});
-			this.__defineGetter__('font', function() {
-				if(this.size) return this.size + ' ' + this._font;
-				return this._font;
-			});
-			this.__defineSetter__('font', function(val) {
-				this._font = val;
-			});
-			this.__defineGetter__('height', function() {
-				switch(this.autoSize) {
-					case TextFieldAutoSize.LEFT:
-					case TextFieldAutoSize.RIGHT:
-					case TextFieldAutoSize.CENTER:
-					case TextFieldAutoSize.NONE:
-					case TextFieldAutoSize.START:
-					case TextFieldAutoSize.END:
-						//return +(this.size.replace(/px/,'')) + com.flanvas.text.TextField.PADDING.top + com.flanvas.text.TextField.PADDING.bottom;
-						return +this.size.replace(/px/,'');
-				}
-				return this._height;
-			});
-			this.__defineSetter__('height', function(val) {
-				this._height = +val;
-				this.invalidate();
-			});
-			this.__defineGetter__('length', function() {
-				return this._text.length;
-			});
-			this.__defineGetter__('padding', function() {
-				var obj = {};
-				var s = +this.size.replace(/px/,'');
-				obj.top = s * com.flanvas.text.TextField.PADDING.top;
-				obj.right = s * com.flanvas.text.TextField.PADDING.right;
-				obj.bottom = s * com.flanvas.text.TextField.PADDING.bottom;
-				obj.left = s * com.flanvas.text.TextField.PADDING.left;
-				return obj;
-			});
-			this.__defineGetter__('size', function() {
-				return this._size;
-			});
-			this.__defineSetter__('size', function(val) {
-				this._size = val;
-				this.invalidate();
-			});
-			this.__defineGetter__('text', function() {
-				return this._text.join('');
-			});
-			this.__defineSetter__('text', function(str) {
-				this._text = [str];
-				this.invalidate();
-				this.dispatchEvent(new Event(Event.CHANGE));
-			});
-			this.__defineGetter__('textColor', function() {
-				return this._textColor;
-			});
-			this.__defineSetter__('textColor', function(val) {
-				this._textColor = Utils.rgba(val);
-				this.invalidate();
-			});
-			this.__defineGetter__('type', function() {
-				return this._type;
-			});
-			this.__defineSetter__('type', function(val) {
-				this._type = val;
-				switch(this._type) {
-					case TextFieldType.DYNAMIC:
-						this.mouseEnabled = false;
-					break;
-					case TextFieldType.INPUT:
-					break;
-				}
-				this.invalidate();
-			});
-			this.__defineSetter__('x', function(val) {
-				switch(this._autoSize) {
-					case TextFieldAutoSize.LEFT:
-					case TextFieldAutoSize.RIGHT:
-					case TextFieldAutoSize.CENTER:
-					case TextFieldAutoSize.NONE:
-					case TextFieldAutoSize.START:
-					case TextFieldAutoSize.END:
-					break;
-				}
-				
-				this._x = +val;
-			});
-			this.__defineGetter__('width', function() {
-				/**
-				 * For now, START and END are matched to LEFT and RIGHT to save time
-				 */
-				if(this._width) return this._width;
-
-				switch(this.autoSize) {
-					case com.flanvas.text.TextFieldAutoSize.NONE:
-						return 100;
-						//return this.super.width;
-					break;
-					case com.flanvas.text.TextFieldAutoSize.LEFT:
-					case com.flanvas.text.TextFieldAutoSize.START:
-					case com.flanvas.text.TextFieldAutoSize.CENTER:
-					case com.flanvas.text.TextFieldAutoSize.RIGHT:
-					case com.flanvas.text.TextFieldAutoSize.END:
-						var ctx = Utils.virtualContext();
-						ctx.font = this.font;
-						var w = ctx.measureText(this.text).width;
-						ctx = null;
-						// delete ctx;
-						return w;
-					break;
-				}	
-			});
-			this.__defineSetter__('width', function(val) {
-				this._width = +val;
-				this.invalidate();
-			});
-			this.__defineGetter__('wordWrap', function() {
-				return this._word_wrap;
-			});
-			this.__defineSetter__('wordWrap', function(val) {
-				this._word_wrap = Boolean(val);
-				this.invalidate();
-			});
-			
-			this.graphics.instruction([Instruction.TEXTFIELD]);
-			
-			var self = this;
-			this.addEventListener(com.flanvas.events.FocusEvent.FOCUS_IN, function(event) {
-				if(self.type == com.flanvas.text.TextFieldType.INPUT) {
-					self.addEventListener(com.flanvas.events.KeyboardEvent.KEY_DOWN, self.captureKey);
-					self.activateCursor();
-				}
-			});
-			this.addEventListener(com.flanvas.events.FocusEvent.FOCUS_OUT, function(event) {
-				self.removeEventListener(com.flanvas.events.KeyboardEvent.KEY_DOWN, self.captureKey);
-				self.activateCursor(false);
-			});
-			this.addEventListener(com.flanvas.events.MouseEvent.ROLL_OUT, function(event) {
-				document.body.style.cursor = 'default';
-			});
-			this.addEventListener(com.flanvas.events.MouseEvent.ROLL_OVER, function(event) {
-				if(this.type == com.flanvas.text.TextFieldType.INPUT) document.body.style.cursor = 'text';
-			});
-			this.addEventListener(com.flanvas.events.MouseEvent.CLICK, function(event) {
-				var ctx = Utils.virtualContext();
-				var diff = 999999999;
-				
-				loop:
-				for(i = 0; i < this.text.length; ++i) {
-					/**
-					 * 1.2 is the reverse offset of the perecent that the cursor is usually
-					 * off by. In all actuality, after calcs are complete, the cursor ends
-					 * up being 80% of where it would normally be (which is what I wanted).
-					 */
-					var w = ctx.measureText(this.text.substr(0, i)).width * 1.2;
-					if(Math.abs(w - event.localX) < diff) {
-						diff = Math.abs(w - event.localX);
-						this._caret_index = i;
-					} else break loop;
-				}
-
-				ctx = null;
-				// delete ctx;
-			});
-		}
-	}
-	com.flanvas.text.TextField.PADDING = {top:0.25,right:0.25,bottom:0.25,left:0.25}; // done in percentages (of the size in px)
-	com.flanvas.text.TextField.prototype._wordWrap = function() {
-		if(this.autoSize != com.flanvas.text.TextFieldAutoSize.NONE) {
-			var vc = Utils.virtualContext();
-			this._text = [this._text.join('')];
-			
-			/**
-			 * Brings first eligable word up from the next sibling row
-			 */
-			var bringWordUp = function(r) {
-				if(this._text[r+1]) {
-					var lr = this._text[r+1].split(/\s+/);
-					var word = lr.unshift();
-					this._text[r] = this._text[r].concat([word]).join('');
-					this._text[r+1] = lr.join('');
-				}
-			}
-			var moveWordDown = function(r) {
-				var lr = [];
-				if(this._text[r+1]) {
-					lr = this._text[r+1];
-				}
-				
-				var hr = this._text[r].split(/\s+/);
-				var word = [hr.pop()];
-				this._text[r] = hr.join('');
-				this._text[r+1] = word.concat(lr).join('');
-			}
-			
-			var row = 0;
-			
-			loop:
-			while(true) {
-				while(vc.measureText(this._text[row]).width < this.width) bringWordUp(row);
-				while(vc.measureText(this._text[row]).width > this.width) moveWordDown(row);
-				++row;
-				if(row >= this._text.length) break loop;
-			}
-			
-			vc = null;
-			// delete vc;
-		}
-	}
-	com.flanvas.text.TextField.prototype.activateCursor = function(bool) {
-		if(bool === undefined) bool = true;
-		
-		clearInterval(this._activate_cursor_interval_id);
-		
-		if(this.type == TextFieldType.INPUT) {
-			if(bool) {
-				var self = this;
-				this._activate_cursor_interval_id = setInterval(function(){self.cursorVisibilityToggle()}, 500);
-			} else {
-				this._cursor_visible = false;
-			}
-		}
-	}
-	com.flanvas.text.TextField.prototype.appendText = function(str) {
-		this.text = this._text.concat([str]);
-	}
-	com.flanvas.text.TextField.prototype.captureKey = function(event) {
-		var self = this;
-		
-		var nonMacCopy = ((com.flanvas.system.Capabilities.os.toLowerCase().indexOf('mac') < 0) && event.controlKey && !commandKey);
-		var macCopy = ((com.flanvas.system.Capabilities.os.toLowerCase().indexOf('mac') > -1) && event.commandKey && !event.controlKey);
-		
-		function insertTextAt(index, str) {
-			self.text = self.text.substr(0, index) + str + self.text.substr(index);
-			var c = self.caretIndex + str.length;
-			self.setSelection(c, c);
-		}
-		
-		switch(event.keyCode) {
-			case com.flanvas.ui.Keyboard.ALTERNATE:
-			case com.flanvas.ui.Keyboard.CAPSLOCK:
-			case com.flanvas.ui.Keyboard.ESCAPE:
-			case com.flanvas.ui.Keyboard.CONTROL:
-			case com.flanvas.ui.Keyboard.TAB:
-				//insertTextAt(this.caretIndex, '    ');
-				break;
-			case com.flanvas.ui.Keyboard.BACKSPACE:
-				var s = this.caretIndex - 1;
-				if(s < 0) s = 0;
-				this.text = this.text.substr(0, s) + this.text.substr(this.caretIndex);
-				this.setSelection(s, s);
-				break;
-			case com.flanvas.ui.Keyboard.LEFT:
-				this.setSelection(this.carentIndex - 1, this.caretIndex - 1);
-				break;
-			case com.flanvas.ui.Keyboard.RIGHT:
-				this.setSelection(this.carentIndex + 1, this.caretIndex + 1);
-				break;
-			case com.flanvas.ui.Keyboard.UP:
-			case com.flanvas.ui.Keyboard.DOWN:
-				break;
-			case com.flanvas.ui.Keyboard.V:
-				if(nonMacCopy || macCopy) {
-					if(window.clipboardData) {
-						insertAtText(this.caretIndex, window.clipboardData.getData('text'));
-					} else {
-						console.warn('Paste has not been implemented for this browser.');
-					}
-					break;
-				}
-			case com.flanvas.ui.Keyboard.C:
-			case com.flanvas.ui.Keyboard.X:
-				if(nonMacCopy || macCopy) {
-					if(window.clipboardData) {
-						window.clipboardData.setData('text', this.text.substr(this.caretIndex));
-					} else {
-						console.warn('Copy has not been implemented for this browser.');
-					}
-				}
-			default:
-				var char = String.fromCharCode(event.charCode);
-				insertTextAt(this.caretIndex, char);
-				break;
-		}
-	}
-	com.flanvas.text.TextField.prototype.cursorVisibilityToggle = function() {
-		this._cursor_visible = !this._cursor_visible;
-	}
-	com.flanvas.text.TextField.prototype.replaceText = function(beginIndex, endIndex, newText) {
-		
-	}
-	com.flanvas.text.TextField.prototype.setSelection = function(beginIndex, endIndex) {
-		if(beginIndex != endIndex) {
-			this._selection = {beginIndex:beginIndex, endIndex:endIndex};
-		}
-		
-		this._caret_index = endIndex;
-	}
-	com.flanvas.text.TextField.prototype.toString = function() {
-		return '[Object TextField]';
-	}
-	var TextField = com.flanvas.text.TextField;
-	
-	
-	/**
-	 * DisplayObjectContainer Class
-	 */
-	com.flanvas.display.DisplayObjectContainer = class extends com.flanvas.display.InteractiveObject {
-		constructor() {
-			super();
-
-			this._children = [];
-			this._uid = _f.genUid(this);
-			
-			this.__defineGetter__('numChildren', function() {
-				return this._children.length;
-			});
-			
-			this.addEventListener(Event.ADDED_TO_STAGE, function(event) {
-				for(var i = 0; i < event.target.numChildren; ++i) {
-					event.target.getChildAt(i).dispatchEvent(new Event(Event.ADDED_TO_STAGE));
-				}
-			});
-			this.addEventListener(Event.REMOVED, function(event) {
-				if(self.stage) self.dispatchEvent(new Event(Event.REMOVED_FROM_STAGE));
-			});
-			this.addEventListener(Event.REMOVED_FROM_STAGE, function(event) {
-				for(var i = 0; i < event.target.numChildren; ++i) {
-					event.target.getChildAt(i).dispatchEvent(new Event(Event.REMOVED_FROM_STAGE));
-				}
-			});
-		}
-	}
-	com.flanvas.display.DisplayObjectContainer.prototype.addChild = function(child) {
-		return this.addChildAt(child, this.numChildren);
-	}
-	com.flanvas.display.DisplayObjectContainer.prototype.addChildAt = function(child, id) {
-		child.parent = this;
-		
-		if(child.name == "") child.name = this.genInstanceName(child.name);
-		else this[child.name] = child;
-		
-		// Place on correct layer
-		this._children.splice(id, 0, child);
-		
-		child.dispatchEvent(new Event(Event.ADDED));
-		if(this.root) child.dispatchEvent(new Event(Event.ADDED_TO_STAGE));
-		
-		return child;
-	}
-	com.flanvas.display.DisplayObjectContainer.prototype.genInstanceName = function(val) {
-		/**
-		 * if they didn't specify a name, generate a new one.
-		 * if the name is already taken, throw an error
-		 */
-		var name = '';
-		if(val) {
-			name = val;
-		} else {
-			name = "instance" + _f.genId();
-		}
-		
-		for(var i = 0; i < this._children.length; ++i) {
-			if(this._children[i].name == name) throw new Error("DisplayObjectContainer->genInstanceName; The child name of " + name + " is already taken");
-		}
-		
-		return name;
-	}
-	com.flanvas.display.DisplayObjectContainer.prototype.getChildAt = function(id) {
-		if(this._children[id]) return this._children[id];
-		return null;
-	}
-	com.flanvas.display.DisplayObjectContainer.prototype.getChildIndex = function(obj) {
-		for(var i = 0; i < this._children.length; ++i) {
-			if(this._children[i] == obj) return i;
-		}
-		return null;
-	}
-	com.flanvas.display.DisplayObjectContainer.prototype.removeChild = function(obj) {
-		for(var i in this._children) {
-			if(this._children[i] == obj) {
-				this._children.splice(i, 1);
-				if(obj.stage) obj.dispatchEvent(new Event(Event.REMOVED_FROM_STAGE));
-			}
-		}
-	}
-	com.flanvas.display.DisplayObjectContainer.prototype.removeChildAt = function(id) {
-		this.removeChild(this.getChildAt(id));
-	}
-	var DisplayObjectContainer = com.flanvas.display.DisplayObjectContainer;
-	
-	/**
-	 * Graphics Class
-	 */
-	class Graphics extends Object {
-		constructor() {
-			super();
-
-			this._data = [];
-			this._displayObject = undefined;
-			this._fill_style = [];
-			/**
-			 * Used to keep track of open paths on the current object.
-			 * set to true on "beginPath()"
-			 * set to false on "closePath()"
-			 */
-			this._open_path = false;
-			this._points = [];
-			this._stroke_style = [];
-			
-			this.__defineGetter__('data', function() {
-				return this._data;
-			});
-			this.__defineGetter__('displayObject', function() {
-				return this._displayObject;
-			});
-			this.__defineSetter__('displayObject', function(obj) {
-				if(obj === undefined) throw new ArgumentError("obj must be a valid DisplayObject.");
-				this._displayObject = obj
-			});
-		}
-	}
-	/**
-	 * the following gradients-related code was meant to be, and needs to remain static for now
-	 * @param id:String the ID of the gradient from SVG (or other).
-	 * @param arr:Array the drawing instructions for this gradient.
-	 * @param obj:DisplayObject The display object that the gradient is being saved for.
-	 */
-	Graphics.gradients = [];
-	Graphics.registerGradient = function(id, arr, obj) {
-		Graphics.gradients[id] = arr;
-		obj.invalidate();
-	}
-	Graphics.prototype.addColorStop = function(id, position, color) {
-		this.instruction(id + ".addColorStop("+position+",'"+color+"');");
-	}
-	Graphics.prototype.arc = function(x, y, radius, start_angle, end_angle, anti_clockwise) {
-		if(start_angle === undefined) start_angle = 0;
-		if(end_angle === undefined) end_angle = Math.PI * 2;
-		if(anti_clockwise === undefined) anti_clockwise = false;
-		
-		this.instruction([Instruction.ARC, x, y, radius, start_angle, end_angle, anti_clockwise]);
-	}
-	Graphics.prototype.beginFill = function(color, alpha) {
-		if(!color) color = 0x000000;
-		if(!alpha) alpha = 1.0;
-		
-		this.fillStyle(color);
-		this.displayObject.alpha = alpha;
-	}
-	Graphics.prototype.beginGradientFill = function(type, colors, alphas, ratios, matrix, spreadMethod, interpolationMethod, focalPointRatio) {
-		if(!type) throw new ArgumentError("type must be defined. eg GradientType.LINEAR or GradientType.RADIAL");
-		if(!color) throw new ArgumentError("colors must be an array of colors. eg [0xff0000, 0x0000ff]");
-		if(!alphas) throw new ArgumentError("alphas must be an array of alpha values. eg [1.0, 0.0]");
-		if(!ratios) throw new ArgumentError("ratios must be an array of color distribution ratios. eg [0x00, 0xff]");
-		if(matrix === undefined) matrix = null;
-		if(!spreadMethod) spreadMethod = SpreadMethod.PAD;
-		if(!interpolationMethod) interpolationMethod = InterpolationMethod.RGB;
-		if(focalPointRatio === undefined) focalPointRatio = 0;
-	}
-	Graphics.prototype.beginPath = function() {
-		if(this._open_path) console.warn("-- It is advised that you close one path before continuing another --");
-		
-		this.instruction([Instruction.BEGINPATH]);
-		this._open_path = true;
-	}
-	Graphics.prototype.bezierCurveTo = function(cp1x, cp1y, cp2x, cp2y, x, y) {
-		this.instruction([Instruction.BEZIERCURVETO, cp1x, cp1y, cp2x, cp2y, x, y]);
-		this._points.push(new Point(x, y));
-	}
-	Graphics.prototype.clear = function() {
-		this._data = [];
-		this._points = [];
-	}
-	Graphics.prototype.clip = function() {
-		this.instruction([Instruction.CLIP]);
-	}
-	Graphics.prototype.closePath = function() {
-		this._open_path = false;
-		this.instruction([Instruction.CLOSEPATH]);
-	}
-	/**
-	 * compiles a style to make it match whatever tint/alpha is currently in the clip.
-	 */
-	Graphics.prototype.compileStyle = function(val) {
-		// make sure val is a string so that .replace works on it.
-		if(!(val instanceof String)) {
-			val = String(val);
-		}
-		
-		var obj = {r:0,g:0,b:0,a:1}
-		
-		// remove quotes
-		//val = val.replace(/'|"/g, '');
-		
-		/*
-		// if rgb, convert to rgba
-		if(val.replace(/rgb\s*\(.*\)/, 'true') == 'true') {
-			eval(val.replace(/rgb\s*\(\s*(.*)\s*,\s*(.*)\s*,\s*(.*)\s*\)/,'obj.r=$1;obj.g=$2;obj.b=$3;'));
-		}
-		
-		// if rgba, make sure the alpha of the color matches the current alpha of the current object
-		if(val.replace(/rgba\s*\(.*\)/, 'true') == 'true') {
-			eval(val.replace(/rgba\s*\(\s*(.*)\s*,\s*(.*)\s*,\s*(.*)\s*,\s*(.*)\s*\)/,'obj.r=$1;obj.g=$2;obj.b=$3;obj.a=$4;'));
-		}
-		*/
-		
-		if(this._displayObject.transform.colorTransform.color) {
-			val = '#' + this._displayObject.transform.colorTransform.color;
-		}
-		
-		var arr = val.replace(/.*\((.*)\)/, '$1').split(',');
-		obj.r = arr[0];
-		obj.g = arr[1];
-		obj.b = arr[2];
-		if(arr.length == 4) obj.a = arr[3];
-		
-		return 'rgba('+obj.r+','+obj.g+','+obj.b+','+(obj.a*this._displayObject.absAlpha)+')';
-	}
-	Graphics.prototype.createLinearGradient = function(id, x1, y1, x2, y2) {
-		this.instruction("var " + id + " = ctx.createLinearGradient("+x1+","+y1+","+x2+","+y2+");");
-	}
-	Graphics.prototype.createRadialGradient = function(id, x1, y1, r1, x2, y2, r2) {
-		this.instruction("var " + id + " = ctx.createRadialGradient("+x1+","+y1+","+r1+","+x2+","+y2+","+r2+");");
-	}
-	Graphics.prototype.curveTo = function(controlX, controlY, anchorX, anchorY) {
-		this.quadraticCurveTo(controlX, controlY, anchorX, anchorY);
-	}
-	Graphics.prototype.drawCircle = function(x, y, radius) {
-		if((x === undefined) || (x == Number.NaN)) throw new ArgumentError("x value must be a Number");
-		if((y === undefined) || (y == Number.NaN)) throw new ArgumentError("y value must be a Number");
-		if((radius === undefined) || (radius == Number.NaN)) throw new ArgumentError("radius value must be a Number");
-		
-		this.beginPath();
-		this.arc(x, y, radius);
-		this.closePath();
-	}
-	Graphics.prototype.drawEllipse = function(x, y, width, height) {
-		if((x === undefined) || (x == Number.NaN)) throw new ArgumentError("x value must be a Number");
-		if((y === undefined) || (y == Number.NaN)) throw new ArgumentError("y value must be a Number");
-		if((width === undefined) || (width == Number.NaN)) throw new ArgumentError("width value must be a Number");
-		if((width === undefined) || (width == Number.NaN)) throw new ArgumentError("height value must be a Number");
-		
-		var hB = (width / 2) * .5522848;
-        var vB = (height / 2) * .5522848;
-		var eX = x + width;
-		var eY = y + height;
-		var mX = x + width / 2;
-		var mY = y + height / 2;
-		
-		this.beginPath();
-		this.moveTo(x, mY);
-        this.bezierCurveTo(x, mY - vB, mX - hB, y, mX, y);
-        this.bezierCurveTo(mX + hB, y, eX, mY - vB, eX, mY);
-        this.bezierCurveTo(eX, mY + vB, mX + hB, eY, mX, eY);
-        this.bezierCurveTo(mX - hB, eY, x, mY + vB, x, mY);
-		this.closePath();
-		
-		/*
-		ellipse:function(aX, aY, aWidth, aHeight){
-			var hB = (aWidth / 2) * .5522848,
-				vB = (aHeight / 2) * .5522848,
-				eX = aX + aWidth,
-				eY = aY + aHeight,
-				mX = aX + aWidth / 2,
-				mY = aY + aHeight / 2;
-			this.moveTo(aX, mY);
-			this.bezierCurveTo(aX, mY - vB, mX - hB, aY, mX, aY);
-			this.bezierCurveTo(mX + hB, aY, eX, mY - vB, eX, mY);
-			this.bezierCurveTo(eX, mY + vB, mX + hB, eY, mX, eY);
-			this.bezierCurveTo(mX - hB, eY, aX, mY + vB, aX, mY);
-			this.closePath();
-		},
-		*/
-	}
-	Graphics.prototype.drawRect = function(x, y, width, height) {
-		if((x === undefined) || (x == Number.NaN)) throw new ArgumentError("x value must be a Number");
-		if((y === undefined) || (y == Number.NaN)) throw new ArgumentError("y value must be a Number");
-		if((width === undefined) || (width == Number.NaN)) throw new ArgumentError("width value must be a Number");
-		if((height === undefined) || (height == Number.NaN)) throw new ArgumentError("height value must be a Number");
-		
-		/**
-		 * If a path is already open, close it and open another after the rectangle is drawn.
-		 */
-		var prev_open = this._open_path;
-		if(this._open_path) this.closePath();
-		if(!this._open_path) this.beginPath();
-		this.moveTo(x, y);
-		this.lineTo(x + width, y);
-		this.lineTo(x + width, y + height);
-		this.lineTo(x, y + height);
-		this.lineTo(x, y);
-		if(this._open_path) this.closePath();
-		if(prev_open) this.beginPath();
-	}
-	Graphics.prototype.endFill = function() {
-		this.fill();
-	}
-	Graphics.prototype.fill = function() {
-		//this.instruction("ctx.fill();");
-		this.instruction([Instruction.FILL]);
-	}
-	Graphics.prototype.fillStyle = function(val) {
-		if(!val) val = 'rgb(0,0,0)';
-		
-		//this.instruction('ctx.fillStyle = this.graphics.compileStyle("' + Utils.rgba(val) + '");');
-		this.instruction([Instruction.FILLSTYLE, Utils.rgba(val)]);
-		
-		return val;
-	}
-	Graphics.prototype.instruction = function(val, level) {
-		if(!isNaN(level)) {
-			try {
-				this._data[level] = val;
-			} catch(e) {
-				throw new Error("Invalid level of " + level);
-			}
-		} else {
-			this._data.push(val);
-		}
-
-		if(this.displayObject) this.displayObject.invalidate();
-	}
-	Graphics.prototype.lineCap = function(val) {
-		if(val === undefined) throw new ArgumentError("you must specify a value");
-		this.instruction([Instruction.LINECAP, val]);
-	}
-	Graphics.prototype.lineJoin = function(val) {
-		if(val === undefined) throw new ArgumentError("you must specify a value");
-		this.instruction([Instruction.LINEJOIN, val]);
-	}
-	Graphics.prototype.lineStyle = function(thickness, color, alpha, scaleMode, caps, joints, miterLimit) {
-		if(isNaN(thickness)) throw new ArgumentError("thickness must be a valid Number");
-		if(thickness < 0) throw new ArgumentError("thickness cannot be a negative Number");
-		if(!color) color = "#000000";
-		if(!alpha) alpha = 1.0;
-		//if(scaleMode === undefined) scaleMode = LineScaleMode.NORMAL;
-		if(scaleMode) throw new Error("scaleMode has not been implemented yet");
-		if(!caps) caps = CapStyle.BUTT;
-		if(!joints) joints = JointStyle.MITER;
-		if(!miterLimit) miterLimit = 3;
-		
-		/** 
-		 * assemble the actual line.
-		 */
-		this.lineWidth(thickness);
-		this.strokeStyle(color);
-		this.alpha = alpha;
-		// this.scaleMode = scaleMode
-		this.lineCap(caps);
-		this.lineJoin(joints);
-		this.miterLimit(miterLimit);
-	}
-	Graphics.prototype.lineTo = function(x, y) {
-		if(isNaN(x)) throw new ArgumentError("x value must be a Number");
-		if(isNaN(y)) throw new ArgumentError("y value must be a Number");
-		
-		this.instruction([Instruction.LINETO, x, y]);
-
-		this._points.push(new Point(x, y));
-	}
-	Graphics.prototype.lineWidth = function(val) {
-		if(val === undefined) val = 1;
-		//this.instruction("ctx.lineWidth = " + val + ";");
-		this.instruction([Instruction.LINEWIDTH, val]);
-	}
-	Graphics.prototype.miterLimit = function(val) {
-		if(isNaN(val)) throw new ArgumentError("Value must be a Number.");
-		if(val) {
-			//this.instruction("ctx.miterLimit = " + val + ";");
-			this.instruction([Instruction.MITERLIMIT, val]);
-		}
-	}
-	/**
-	 * moves the drawing element to the x and y specified.
-	 */
-	Graphics.prototype.moveTo = function(x, y) {
-		if(isNaN(x)) throw new ArgumentError("Graphics->moveTo; x value must be a Number");
-		if(isNaN(y)) throw new ArgumentError("Graphics->moveTo; y value must be a Number");
-		
-		this.instruction([Instruction.MOVETO, x, y]);
-		
-		this._points.push(new Point(x, y));
-	}
-	/**
-	 * returns the points maintained by the system. These points are added with functions like
-	 * lineto and arc, etc.. These points are used to calculate the potential width/height
-	 * of a DisplayObject
-	 */
-	Graphics.prototype.points = function(start, end) {
-		var arr = this._points;
-		if((end !== undefined) && !isNaN(end)) arr = arr.slice(start, end);
-		if(start !== undefined && !isNaN(start)) arr = arr.slice(start);
-		
-		return arr;
-	}
-	Graphics.prototype.quadraticCurveTo = function(cpx, cpy, x, y) {
-		//this.instruction("ctx.quadraticCurveTo(pp("+cpx+","+cpy+").x,pp("+cpx+","+cpy+").y,pp("+x+","+y+").x,pp("+x+","+y+").y);");
-		this.instruction([Instruction.QUADRATICCURVETO, cpx, cpy, x, y]);
-		
-		this._points.push(new Point(cpx, cpy));
-		this._points.push(new Point(x, y));
-	}
-	Graphics.prototype.rawMark = function(x, y) {
-		this.beginFill(0xff0000);
-		this.drawCircle(x, y, 2.5);
-		this.endFill();
-	}
-	Graphics.prototype.stroke = function() {
-		//this.instruction("ctx.stroke();");
-		this.instruction([Instruction.STROKE]);
-	}
-	Graphics.prototype.strokeRect = function(x, y, x2, y2) {
-		var width = x2 - x;
-		var height = y2 - y;
-		
-		this.beginPath();
-		this.moveTo(x, y);
-		this.lineTo(x + width, y);
-		this.lineTo(x + width, y + height);
-		this.lineTo(x, y + height);
-		this.lineTo(x, y);
-		this.closePath();
-		this.stroke();
-	}
-	Graphics.prototype.strokeStyle = function(val) {
-		if(val !== undefined) {
-			val = Utils.rgba(val);
-			this.instruction([Instruction.STROKESTYLE, val]);
-		}
-		
-		return val;
-	}
-	
-	/**
-	 * Sprite Class
-	 */
-	com.flanvas.display.Sprite = class extends com.flanvas.display.DisplayObjectContainer {
-		constructor() {
-			super();
-
-			this._buttonMode = false;
-			this._dragBounds = undefined;
-			this._mouseDownProps = undefined;
-			this._useHandCursor = false;
-			
-			this.__defineGetter__('buttonMode', function() {
-				return this._buttonMode;
-			});
-			this.__defineSetter__('buttonMode', function(bool) {
-				this._buttonMode = bool;
-			});
-			this.__defineGetter__('useHandCursor', function() {
-				return this._useHandCursor;
-			});
-			this.__defineSetter__('useHandCursor', function(bool) {
-				this._useHandCursor = bool;
-			});
-		}
-	}
-	com.flanvas.display.Sprite.prototype.dragMouseMoveHandler = function(event) {
-		this.x = this.mouseX - this._mouseDownProps.x;
-		this.y = this.mouseY - this._mouseDownProps.y;
-		
-		if(bounds) {
-			if(this.x < bounds.x) this.x = bounds.x;
-			else if(this.x > bounds.x + bounds.width) this.x = bounds.x + bounds.width;
-			if(this.x < bounds.y) this.x = bounds.y;
-			else if(this.y > bounds.y + bounds.height) this.y = bounds.y + bounds.height;
-		}
-	}
-	com.flanvas.display.Sprite.prototype.startDrag = function(lockCenter, bounds) {
-		if(lockCenter === undefined) lockCenter = false;
-		
-		if(lockCenter) this.mouseDownProps = {x:this.x + this.width / 2, y:this.y + this.height / 2};
-		else this.mouseDownProps = {x:this.mouseX, y:this.mouseY};
-		
-		if(bounds) this._dragBounds = bounds;
-		else bounds = undefined;
-		
-		this.addEventListener(MouseEvent.MOUSE_MOVE, this.dragMouseMoveHandler);
-	}
-	com.flanvas.display.Sprite.prototype.stopDrag = function() {
-		this.removeEventListener(MouseEvent.MOUSE_MOVE, this.dragMouseMoveHandler);
-	}
-	com.flanvas.text.TextField.prototype.toString = function() {
-		return '[Object Sprite]';
-	}
-	var Sprite = com.flanvas.display.Sprite;
-	
-	/**
-	 * URLRequest Class
-	 */
-	var URLRequest = class extends Object {
-		constructor(url) {
-			super();
-
-			this.url = url;
-		}
-	}
-	
-	com.flanvas.core.FlanvasSprite = class extends Sprite {}
-	
-	com.flanvas.core.UIComponent = class extends com.flanvas.core.FlanvasSprite {}
-	
-	/**
-	 * Loader Class
-	 */
-	var Loader = class extends DisplayObjectContainer {
-		constructor() {
-			super();
-
-			this._content = undefined;
-		
-			this.contentLoaderInfo = new LoaderInfo(this);
-		
-			this.__defineGetter__('content', function() {
-				return this._content;
-			});
-		}
-	}
-	Loader.prototype.load = function(request) {
-		if(request.substr) throw new Error("The request must be a URLRequest, not a String.");
-		this.contentLoaderInfo.load(request);
-	}
-	Loader.prototype.process = function() {
-		switch(this.contentLoaderInfo.contentType) {
-			case 'image/png':
-			case 'image/gif':
-			case 'image/jpg':
-			case 'image/jpeg':
-				this._content = this.addChild(this.contentLoaderInfo.content);
-			break;
-			case 'image/svg+xml':
-				var o = new Svg();
-				o.parseXml(this.contentLoaderInfo.content);
-				this._content = this.addChild(o);
-			break;
-			default:
-				throw new Error('Unknown content type ' + this.contentLoaderInfo.contentType);
-			break;
-		}
-	}
-	
-	/**
-	 * URLLoaderDataFormat Class
-	 */
-	com.flanvas.net.URLLoaderDataFormat = {};
-	com.flanvas.net.URLLoaderDataFormat.BINARY = "binary";
-	com.flanvas.net.URLLoaderDataFormat.TEXT = "text";
-	com.flanvas.net.URLLoaderDataFormat.VARIABLES = "variables";
-	
-	/**
-	 * URLLoader Class
-	 */
-	com.flanvas.net.URLLoader = class extends com.flanvas.events.EventDispatcher {
-		constructor(resource) {
-			super();
-
-			this._data = undefined;
-			this._dataFormat = undefined;
-			
-			this.__defineGetter__('data', function() {
-				return this._data;
-			});
-			this.__defineGetter__('dataFormat', function() {
-				return this._dataFormat;
-			});
-			
-			if(resource) this.load(resource);
-		}
-	}
-	com.flanvas.net.URLLoader.prototype.load = function(resource) {
-		var self = this;
-		var onReadyStateChange = function() {
-			if(this.readyState == 4) {
-				if(this.reponseXML) self._data = this.responseXML;
-				else if(this.responseText) self._data = this.responseText
-				else if(this.responseBody) self._data = this.responseBody;
-				
-				var type = Utils.stripContentType(this);
-				switch(type) {
-					case 'image/svg':
-					case 'image/svg+xml':
-					case 'text/xml':
-						self._dataFormat = com.flanvas.net.URLLoaderDataFormat.TEXT;
-						if(this.responseText) {
-							// data came in as text, but needs to be xml
-							self._data = Utils.strToXml(this.responseText);
-
-						}
-					break;
-					default:
-						self._dataFormat = type;
-					break;
-				}
-				self.dispatchEvent(new Event(Event.COMPLETE));
-			}
-		}
-		
-		Utils.xhr(resource.url, onReadyStateChange);
-	}
-	
-	/**
-	 * LoaderInfo Class
-	 */
-	class LoaderInfo extends com.flanvas.events.EventDispatcher {
-		constructor(loaderObj) {
-			super();
-
-			this._content_type = undefined;
-			this._content = undefined;
-			this._loader = loaderObj;
-			this._loader_url = undefined;
-			this._url = undefined;
-			
-			this.__defineGetter__('content', function() {
-				return this._content;
-			});
-			this.__defineGetter__('contentType', function() {
-				return this._content_type;
-			});
-			this.__defineGetter__('loader', function() {
-				return this._loader;
-			});
-			this.__defineGetter__('loaderURL', function() {
-				return this._loader_url;
-			});
-			this.__defineGetter__('url', function() {
-				return this._url;
-			});
-		}
-	}
-	LoaderInfo.prototype.load = function(request) {
-		this._loader_url = request.url;
-		
-		var self = this;
-		var onReadyStateChange = function() {
-			if(this.readyState == 4) {
-				self._content_type = Utils.stripContentType(this);
-				switch(self.contentType) {
-					case 'text/html;charset=utf-8':
-						var url = String(self._loader_url);
-						switch(url.substr(url.lastIndexOf('.'))) {
-							case '.svg':
-								self.handleSvg(this);
-							break;
-						}
-					break;
-					
-					case 'image/gif':
-					case 'image/jpg':
-					case 'image/jpeg':
-					case 'image/png':
-						var img = new Image();
-						img.onload = function() {
-							var bmpd = new BitmapData(img.width, img.height);
-							bmpd.draw(img);
-							
-							var bmp = new Bitmap(bmpd);
-							
-							self._content = bmp;
-							self.loader.process();
-							self.dispatchEvent(new Event(Event.COMPLETE));
-						}
-						img.src = request.url;
-					break;
-					case 'image/svg+xml':
-						self.handleSvg(this);
-						break;
-					default:
-						throw new Error('Not sure what to do with content-type of ' + self.contentType);
-					break;
-				}
-			}
-		}
-		
-		Utils.xhr(this._loader_url, onReadyStateChange);
-	}
-	LoaderInfo.prototype.handleSvg = function(doc) {
-		this._content = (new DOMParser()).parseFromString(doc.responseText, "text/xml");
-		this.loader.process();
-		this.dispatchEvent(new Event(Event.COMPLETE));
-	}
-	
-	/**
-	 * com.flanvas.media.Sound Class
-	 */
-	com.flanvas.media.Sound = class extends com.flanvas.events.EventDispatcher {
-		constructor(stream) {
-			super();
-
-			this._audio = undefined;
-			this._context(stream);
-		}
-
-		_context(stream) {
-			this._audio;
-			
-			if(stream) this._audio = new Audio(stream);
-		}
-	}
-	com.flanvas.media.Sound.prototype.load = function(stream) {
-		this._audio = new Audio(stream);
-	}
-	com.flanvas.media.Sound.prototype.play = function() {
-		this._audio.play();
-	}
-	var Sound = com.flanvas.media.Sound;
-	
-	var Svg = class extends Sprite {
-		constructor() {
-			super();
-
-			this.svgInstanceName = undefined;
-		}
-	}
-	
-	Svg.loadClass = function(resource, class_name, func) {
-		var l = new com.flanvas.net.URLLoader();
-		l.addEventListener(Event.COMPLETE, function(event) {
-			// setup the class in memory
-			var ns_Seg = class_name.split('.');
-			
-			for(j in ns_Seg) {
-				var v = '';
-				for(k = 0; k < j; ++k) {
-					v += ns_Seg[k];
-					if(k < j) v += '.';
-				}
-				v += ns_Seg[j];
-				
-				var isv = '';
-				if(v.indexOf('.') < 0) isv = 'var ';
-				
-				eval('if(!'+v+')'+isv+''+v+'={};');
-			}
-			
-			// setup the actual class declaration
-			if(class_name) {
-				eval(class_name + '=function(){this._construct()}');
-				eval(class_name + '.prototype._construct=function(){this.parseXml(Utils.strToXml(\''+Utils.xmlToStr(event.target.data)+'\'));}');
-				eval(class_name + '.e/xtend(Svg);');	
-			}
-			
-			if(func) eval('func('+class_name+');');
-		});
-		l.load(resource);
-	}
-	Svg.parsePoints = function(str) {
-		if(String(str).indexOf(',') == -1) str = String(str).replace(/(\d+[.]\d+|\d+),(\d+[.]\d+|\d+)\D+/g, '$1,$2');
-		var arr = str.split(' ');
-		var ret = [];
-		for(var i in arr) {
-			if(arr[i]) ret.push(arr[i]);
-		}
-		
-		return ret;
-	}
-	Svg.parseStyle = function(style) {
-		if(style == "none") {
-			return undefined;
-		} else if(style.indexOf("url") >= 0) {
-			var lhash = style.indexOf('#') + 1;
-			var rparen = style.lastIndexOf(')');
-			style = style.substr(lhash, rparen - lhash);
-		}
-		
-		return style;
-	}
-	Svg.parseStroke = function(node) {
-		var o = {};
-		if(node.hasAttribute('stroke-width')) o.width = +node.attributes.getNamedItem('stroke-width').value;
-		else o.width = 0;
-		if(node.hasAttribute('stroke-miterLimit')) o.miterLimit = +node.attributes.getNamedItem('stroke-miterLimit').value;
-		else o.miterLimit = 0;
-		if(node.hasAttribute('opacity')) o.opacity = +node.attributes.getNamedItem('opacity').value;
-		else o.opacity = 1.0;
-		if(node.hasAttribute('stroke')) {
-			o.style = Svg.parseStyle(node.attributes.getNamedItem('stroke').value);
-			if(o.width <= 0) o.width = 1;
-		} else o.style = "'#000000'";
-		
-		return o;
-	}
-	Svg.prototype.addChildAtPath = function(child, path) {
-		child.invalidate();
-		if(path === undefined) return this.addChild(child);
-		
-		var arr = path.split(".");
-		if(arr[arr.length - 1] == "") {
-			/**
-			 * instance has a parent, but not a name because the last index
-			 * is an empty string. It is an empty string because we split by "."
-			 * so the "." was converted to "" in the process
-			 */
-			eval("this." + path + "addChild(child);");
-		} else {
-			/**
-			 * instance has a parent and/or instance name
-			 */
-			var p = path.substr(0, path.lastIndexOf('.'));
-			if(p) p = "." + p + ".";
-			if(!p) p = ".";
-			
-			child.name = arr[arr.length - 1];
-			eval("this" + p + "addChild(child);");
-		}
-		
-		return child;
-	}
-	/**
-	 * Returns which object is going to be the parent (if it already exists)
-	 * of the child path given.
-	 * eg. A path of stage.child1.child2 would returen the object at stage.child1
-	 */
-	Svg.prototype.futureParent = function(path) {
-		if((path == "") || (path === undefined)) return this;
-		//if(path === undefined) throw new Error("Svg->futureParent; path must be defined";
-		
-		path = path.substr(0, path.lastIndexOf('.'));
-		if(path) path = '.' + path;
-		
-		var child;
-		
-		try {
-			eval("child = this" + path);
-		} catch(e) {
-			throw new Error(e);
-			return this;
-		}
-		if(child) return child;
-	}
-	Svg.prototype.parseXml = function(xml) {
-		// because this function gets called out of scope, it needs it's own try/catch
-		// try {
-			var self = this;
-			var control_Points = [];
-			
-			parse_loop:
-			for(var i = 0; i < xml.childNodes.length; ++i) {
-				/**
-				 * instance_name is set to undefined because there was problems with it not resetting
-				 * and carrying the same instance_names to other clips (thus multiple clips using the
-				 * same instance name)
-				 */
-				var node, instance_name = undefined, class_name;
-				node = xml.childNodes[i];
-				if(node.hasAttribute) {
-					if(node.hasAttribute('instance-name')) {
-						instance_name = node.attributes.getNamedItem('instance-name').value;
-						
-						if(node instanceof SVGSVGElement) self.svgInstanceName = instance_name;
-					}
-				}
-
-				if(self.svgInstanceName && !(node instanceof SVGSVGElement)) {
-					var nam = '';
-					if(instance_name) nam = instance_name;
-					instance_name = self.svgInstanceName + '.' + nam;
-				}
-				
-				switch(node.nodeName) {
-					case 'circle':
-						//<circle opacity="0.2" fill="#FFFFFF" cx="49.154" cy="64.154" r="37.154"/>
-						var cx, cy, r, opacity = 1.0, fill, stroke;
-						cx = +node.attributes.getNamedItem("cx").value;
-						cy = +node.attributes.getNamedItem("cy").value;
-						r = +node.attributes.getNamedItem("r").value;
-						if(node.hasAttribute('opacity')) opacity = +node.attributes.getNamedItem("opacity").value;
-						if(node.hasAttribute('fill')) fill = Svg.parseStyle(node.attributes.getNamedItem("fill").value);
-						stroke = Svg.parseStroke(node);
-						
-						var p = this.futureParent(instance_name);
-						var pt = p.globalToLocal(new Point(cx, cy));
-						var o = new Sprite();
-						o.x = pt.x;
-						o.y = pt.y;
-						
-						o.graphics.fillStyle(fill);
-						if(stroke.width) o.graphics.lineStyle(stroke.width, stroke.style, stroke.opacity, null, null, null, stroke.miterLimit);
-						if(opacity) o.alpha = opacity;
-						
-						o.graphics.drawCircle(0, 0, r);
-						
-						o.graphics.fill();
-						if(stroke.width) o.graphics.stroke();
-						
-						self.addChildAtPath(o, instance_name);
-					break;
-					case 'defs':
-						//
-					break;
-					case 'ellipse':
-						var cx, cy, rx, ry;
-						if(node.hasAttribute('cx')) cx = +node.attributes.getNamedItem('cx').value;
-						if(node.hasAttribute('cy')) cy = +node.attributes.getNamedItem('cy').value;
-						if(node.hasAttribute('rx')) rx = +node.attributes.getNamedItem('rx').value;
-						if(node.hasAttribute('ry')) ry = +node.attributes.getNamedItem('ry').value;
-						
-						var p = this.futureParent(instance_name);
-						var pt = p.globalToLocal(new Point(cx, cy));
-						var o = new Sprite();
-						o.x = pt.x;
-						o.y = pt.y;
-						
-						if(fill) o.graphics.fillStyle(fill);
-						if(stroke.width) o.graphics.lineStyle(stroke.width, stroke.style, stroke.opacity, null, null, null, stroke.miterLimit);
-						if(opacity) o.alpha = opacity;
-						
-						o.graphics.drawEllipse(0, 0, rx * 2, ry * 2);
-						
-						if(fill) o.graphics.fill();
-						if(stroke.width) o.graphics.stroke();
-						
-						self.addChildAtPath(o, instance_name);
-					break;
-					case 'g':
-						this.parseXml(node);
-					break;
-					case 'line':
-						var fill = Svg.parseStyle(node.attributes.getNamedItem("fill").value);
-						var stroke = Svg.parseStroke(node);
-						var x1 = +node.attributes.getNamedItem("x1").value;
-						var y1 = +node.attributes.getNamedItem("y1").value;
-						var x2 = +node.attributes.getNamedItem("x2").value;
-						var y2 = +node.attributes.getNamedItem("y2").value;
-						
-						var p = this.futureParent(instance_name);
-						var pt = p.globalToLocal(new Point(x1, y1));
-						var o = new Sprite();
-						o.x = pt.x;
-						o.y = pt.y;
-						
-						// if(dashArray) - no instruction for this yet
-						//o.graphics.lineCap(lineCap);
-						//o.graphics.lineJoin(lineJoin);
-						//o.graphics.lineWidth = lineWidth;
-						if(fill && (fill != "none")) o.graphics.fillStyle(fill);
-						o.graphics.beginPath();
-						if(stroke.width) o.graphics.lineStyle(stroke.width, stroke.style, stroke.opacity, null, null, null, stroke.miterLimit);
-						o.graphics.moveTo(0, 0);
-						o.graphics.lineTo(x2 - x1, y2 - y1);
-						if(stroke.width) o.graphics.stroke();
-
-						//this.height = stroke.width;
-						//this.width = stroke.width;
-
-						self.addChildAtPath(o, instance_name);
-						//self.addChild(o);
-					break;
-					case 'linearGradient':
-						var arr = [];
-						
-						var id = node.attributes.getNamedItem('id').value;
-						var x1 = +node.attributes.getNamedItem("x1").value;
-						var x2 = +node.attributes.getNamedItem("x2").value;
-						var y1 = +node.attributes.getNamedItem("y1").value;
-						var y2 = +node.attributes.getNamedItem("y2").value;
-						
-						//self._instructions.push('var ' + id + ' = ctx.createLinearGradient('+x1+','+y1+','+x2+','+y2+');');
-						arr.push('var ' + id + ' = ctx.createLinearGradient('+x1+','+y1+','+x2+','+y2+')');
-						//arr.push("createLinearGradient('"+id+"',"+x1+","+y1+","+x2+","+y2+");");
-						
-						for(var n = 0; n < node.childNodes.length; ++n) {
-							var stope = node.childNodes[n];
-							switch(stope.nodeName) {
-								case 'stop':
-									var pos = stope.attributes.getNamedItem('offset').value;
-									var color = String(stope.attributes.getNamedItem('style').value);
-									color = color.replace('stop-color:', '');
-									//self._instructions.push(id + ".addColorStop("+pos+",'"+color+"');");
-									//arr.push("addColorStop('"+id+"',"+pos+",'"+color+"');");
-									arr.push(id + ".addColorStop("+pos+",'"+color+"');");
-								break;
-							}
-						}
-
-						Graphics.registerGradient(id, arr, this);
-					break;
-					case 'path':
-						var fill, stroke, opacity = 1.0;
-						if(node.hasAttribute('fill')) fill = Svg.parseStyle(node.attributes.getNamedItem("fill").value);
-						stroke = Svg.parseStroke(node);
-						if(node.hasAttribute('opacity')) opacity = +node.attributes.getNamedItem("opacity").value;
-						var d = node.attributes.getNamedItem("d").value;
-						
-						// some svg has spaces in it, lets take those out for now.
-						d = d.replace(/\s|\n|\r/g,' ');
-						for(var m = 0; m < d.length; ++m) {
-							// check for the minus sign and put a comma infront of it if needs be
-							if((d[m] == '-') && !isNaN(d[m - 1])) {
-								d = d.substr(0, m) + ',' + d.substr(m);
-							}
-							// add spacing where needed to make a valid array.split()
-							if(isNaN(d[m]) && (d[m] != '.') && (d[m] != '-') && (d[m] != ',') && (m > 0)) {
-								d = d.substr(0, m) + ' ' + d.substr(m);
-								++m;
-							}
-						}
-						d = d.split(' ');
-						
-						var p = this.futureParent(instance_name);
-						var o = new Sprite();
-						
-						o.graphics.beginPath();
-						if(fill) o.graphics.fillStyle(fill);
-						if(stroke.width) o.graphics.lineStyle(stroke.width, stroke.style, stroke.opacity, null, null, null, stroke.miterLimit);
-						if(opacity) o.alpha = opacity;
-						
-						for(var k = 0; k < d.length; ++k) {
-							var code = String(String(d[k]).substr(0, 1));
-							
-							// make an array of all the points and cast all points as numbers
-							pt = null;
-							var pt = String(String(d[k]).substr(1)).split(',');
-							for(var m = 0; m < pt.length; m++) {
-								try {
-									pt[m] = +pt[m];
-								} catch (e) {
-									throw new Error(e + "; Svg->parseXML->'path'; " + pt[m])
-								}
-							}
-							//console.log(instance_name, pt.slice());
-							
-							// keep the last documented point handy (for relative draw instructions)
-							var lp = o.graphics.points(-1)[0];
-							if(!lp) lp = new Point(0, 0);
-							
-							// keep the last documented control point handy too
-							var lcp;
-							if(control_Points.length) lcp = control_Points[control_Points.length - 1];
-
-							// Upper case is for a Absolute draw while lower case is for a relative draw (relative to the ending of the last draw, not the 0,0)
-							switch(code) {
-								// move to
-								case 'M':
-									var pt = p.globalToLocal(new Point(pt[0], pt[1]));
-									o.x = pt.x;
-									o.y = pt.y;
-									o.graphics.moveTo(0, 0);
-								break;
-								case 'm':
-									o.x = pt[0];
-									o.y = pt[1];
-									o.graphics.moveTo(0, 0);
-								break;
-								// line to
-								case 'L':
-									var L = p.globalToLocal(new Point(pt[0] - o.x, pt[1] - o.y));
-									o.graphics.lineTo(L.x, L.y);
-								break;
-								case 'l':
-									var l = this.pp(lp.x + pt[0], lp.y + pt[1]);
-									o.graphics.lineTo(l.x, l.y);
-								break;
-								// horizontal line to
-								case 'H':
-									var L = p.globalToLocal(new Point(pt[0] - o.x, 0));
-									o.graphics.lineTo(L.x, lp.y);
-								break;
-								case 'h':
-									var h = this.pp(lp.x + pt[0], lp.y);
-									o.graphics.lineTo(h.x, h.y);
-								break;
-								// vertical line to
-								case 'V':
-									var L = p.globalToLocal(new Point(0, pt[0] - o.y));
-									o.graphics.lineTo(lp.x, L.y);
-								break;
-								case 'v':
-									var v = this.pp(lp.x, lp.y + pt[0]);
-									o.graphics.lineTo(v.x, v.y);
-								break;
-								// curve to
-								case 'C':
-									var C0 = p.globalToLocal(new Point(pt[0] - o.x, pt[1] - o.y));
-									var C1 = p.globalToLocal(new Point(pt[2] - o.x, pt[3] - o.y));
-									var C2 = p.globalToLocal(new Point(pt[4] - o.x, pt[5] - o.y));
-									pt = [c0.x,c0.y,c1.x,c1.y,c2.x,c2.y];
-									
-									o.graphics.bezierCurveTo(pt[0], pt[1], pt[2], pt[3], pt[4], pt[5]);
-									control_Points.push(C0);
-									control_Points.push(C1);
-								break;
-								case 'c':
-									var c0 = new Point(lp.x + pt[0], lp.y + pt[1]);
-									var c1 = new Point(lp.x + pt[2], lp.y + pt[3]);
-									var c2 = new Point(lp.x + pt[4], lp.y + pt[5]);
-									pt = [c0.x,c0.y,c1.x,c1.y,c2.x,c2.y];
-									
-									o.graphics.lineTo(pt[4], pt[5]); // use this for pseudo-curve (testing)
-									//o.graphics.bezierCurveTo(pt[0], pt[1], pt[2], pt[3], pt[4], pt[5]);
-									control_Points.push(c0);
-									control_Points.push(c1);
-								break;
-								// smooth curve to
-								case 'S':
-									var S0 = p.globalToLocal(new Point(pt[0] - o.x, pt[1] - o.y));
-									var S1 = p.globalToLocal(new Point(pt[2] - o.x, pt[3] - o.y));
-									
-									var cp = new Point(lp.x + (lcp.x - lp.x) * -1, lp.y + (lcp.y - lp.y) * -1);
-									pt = [S0.x,S0.y,S1.x,S1.y];
-									
-									o.graphics.bezierCurveTo(cp.x, cp.y, pt[0], pt[1], pt[2], pt[3]);
-									control_Points.push(cp);
-									control_Points.push(S0);
-								break;
-								case 's':
-									var s0 = new Point(lp.x + pt[0], lp.y + pt[1]);
-									var s1 = new Point(lp.x + pt[2], lp.y + pt[3]);
-									
-									var cp = new Point(lp.x + (lcp.x - lp.x) * -1, lp.y + (lcp.y - lp.y) * -1);
-									pt = [s0.x,s0.y,s1.x,s1.y];
-									
-									o.graphics.bezierCurveTo(cp.x, cp.y, pt[0], pt[1], pt[2], pt[3]);
-									control_Points.push(cp);
-									control_Points.push(s0);
-								break;
-								// quadratic belzier curve
-								case 'Q':
-								case 'q':
-									//o.graphics.quadraticCurveTo(pt[0], pt[1], pt[2], pt[3]);
-								break;
-								// smooth quad belzier curveto
-								case 'T':
-								case 't':
-								break;
-								// elliptical arc
-								case 'A':
-								case 'a':
-									//o.graphics.arcTo(pt[0], pt[1], pt[2], pt[3], pt[4], pt[5], pt[6]);
-								break;
-								// close path
-								case 'Z':
-								case 'z':
-									o.graphics.closePath();
-								break;
-								default:
-									if(isNaN(code)) throw new Error("\"path\" unkown code " + code);
-								break;
-							}
-						}
-
-						if(fill) o.graphics.fill();
-						if(stroke.width) o.graphics.stroke();
-
-						self.addChildAtPath(o, instance_name);
-						//self.addChild(o);
-					break;
-					case 'polygon':
-						// <polygon fill="url(#SVGID_2_)" stroke="#000000" points="76.785,169.127 48.016,154.937 20.017,170.59 24.623,138.844 
-						// 1.083,117.052 32.699,111.624 46.149,82.501 61.083,110.892 92.936,114.686 70.549,137.661 "/>
-						// <polygon opacity="0.45" fill="#FFFFFF" points="128.72,11.861 23.568,12 16.717,30 135.445,30 "/>
-						var points = Svg.parsePoints(node.attributes.getNamedItem('points').value);
-						
-						var fill, stroke, opacity;
-						if(node.hasAttribute('opacity')) opacity = +node.attributes.getNamedItem('opacity').value;
-						if(node.hasAttribute('fill')) fill = Svg.parseStyle(node.attributes.getNamedItem('fill').value);
-						if(node.hasAttribute('stroke')) stroke = Svg.parseStyle(node.attributes.getNamedItem('stroke').value);
-						
-						var o = new Sprite();
-						
-						if(opacity) o.alpha = opacity;
-						if(fill) o.graphics.fillStyle(fill);
-						if(stroke) o.graphics.strokeStyle(stroke);
-						
-						o.graphics.beginPath();
-						
-						for(var set = 0; set < points.length; ++set) {
-							var pt = String(points[set]).split(',');
-							var x = +pt[0], y = +pt[1];
-
-							/**
-							 * the first point is a moveTo and the rest are lineTo
-							 */
-							if(set == 0) {
-								o.graphics.moveTo(x, y);
-							} else o.graphics.lineTo(x, y);
-						}
-						
-						o.graphics.closePath();
-						if(stroke) o.graphics.stroke();
-						if(fill) o.graphics.fill();
-						
-						self.addChildAtPath(o, instance_name);
-						//self.addChild(o);
-					break;
-					case 'polyline':
-						//var dashArray;
-						//if(node.hasAttribute("stroke-dasharray")) dashArray = node.attributes.getNamedItem("stroke-dasharray").value;
-						var fill, stroke;
-						if(node.hasAttribute('fill')) fill = Svg.parseStyle(node.attributes.getNamedItem("fill").value);
-						stroke = Svg.parseStroke(node);
-						var points = Svg.parsePoints(node.attributes.getNamedItem("points").value);
-						
-						
-						var p = this.futureParent(instance_name);
-						var o = new Sprite();
-						
-						/**
-						 * add code to enable dashed lines
-						 */
-						// if(dashArray) - no instruction for this yet
-						
-						if(fill) o.graphics.fillStyle(fill);
-						if(stroke.width) o.graphics.lineStyle(stroke.width, stroke.style, stroke.opacity, null, null, null, stroke.miterLimit);
-						
-						o.graphics.beginPath();
-						for(var j = 0; j < points.length; ++j) {
-							var pt = String(points[j]).split(',');
-							if((pt[0] != null) && (pt[1] != null)) {
-								pt = p.globalToLocal(new Point(pt[0], pt[1]));
-								if(j > 0) {
-									o.graphics.lineTo(pt.x, pt.y);
-								} else {
-									o.graphics.moveTo(pt.x, pt.y);
-								}
-							} 
-						}
-						
-						if(fill) o.graphics.fill();
-						if(stroke.width) o.graphics.stroke();
-						
-						self.addChildAtPath(o, instance_name);
-					break;
-					case 'radialGradient':
-						var arr = [];
-						
-						var id = node.attributes.getNamedItem('id').value;
-						var cx, cy, r, fx = 0, fy = 0;
-						if(node.hasAttribute("cx")) cx = +node.attributes.getNamedItem("cx").value;
-						if(node.hasAttribute("cy")) cy = +node.attributes.getNamedItem("cy").value;
-						if(node.hasAttribute("r")) r = +node.attributes.getNamedItem("r").value;
-						if(node.hasAttribute("fx")) fx = +node.attributes.getNamedItem("fx").value;
-						if(node.hasAttribute("fy")) fy = +node.attributes.getNamedItem("fy").value;
-						
-						var x1 = cx;
-						var y1 = cy;
-						var r1 = 0;
-						var x2 = cx;
-						var y2 = cy;
-						var r2 = r;
-						
-						var gt;
-						if(node.hasAttribute('gradientTransform')) gt = node.attributes.getNamedItem('gradientTransform').value;
-						
-						if((!fx || !fy) && gt) {
-							var lp = gt.indexOf('(') + 1;
-							var rp = gt.lastIndexOf(')');
-							gt = gt.substr(lp, rp - lp);
-							gt = gt.split(', ');
-						}
-						
-						//self._instructions.push('var ' + id + ' = ctx.createRadialGradient('+x1+','+y1+','+r1+','+x2+','+y2+','+r2+');');
-						//o.graphics.createRadialGradient(id, x1, y1, r1, x2, y2, r2);
-						//arr.push("o.graphics.createRadialGradient('"+id+"',"+x1+","+y1+","+r1+","+x2+","+y2+","+r2+");");
-						arr.push('var ' + id + ' = ctx.createRadialGradient('+x1+','+y1+','+r1+','+x2+','+y2+','+r2+');');
-						
-						for(var n = 0; n < node.childNodes.length; ++n) {
-							var stope = node.childNodes[n];
-							switch(stope.nodeName) {
-								case 'stop':
-									var pos = stope.attributes.getNamedItem('offset').value;
-									var color = stope.attributes.getNamedItem('style').value;
-									color = color.replace('stop-color:', '');
-									//self._instructions.push(id + ".addColorStop("+pos+",'"+color+"');");
-									//o.graphics.addColorStop(id, pos, color);
-									//arr.push("o.graphics.addColorStop('"+id+"',"+pos+",'"+color+"');");
-									arr.push(id + ".addColorStop("+pos+",'"+color+"');");
-								break;
-							}
-						}
-						
-						Graphics.registerGradient(id, arr, this);
-					break;
-					case 'rect':
-						var x1 = 0, y1 = 0;
-						if(node.hasAttribute('x')) x1 = +node.attributes.getNamedItem('x').value;
-						if(node.hasAttribute('y')) y1 = +node.attributes.getNamedItem('y').value;
-						var x2 = x1 + +(node.attributes.getNamedItem('width').value);
-						var y2 = y1 + +(node.attributes.getNamedItem('height').value);
-						var opacity = 1.0, stroke, strokeWidth, fill;
-						if(node.hasAttribute('opacity')) opacity = +node.attributes.getNamedItem("opacity").value;
-						if(node.hasAttribute('stroke')) stroke = Svg.parseStyle(node.attributes.getNamedItem('stroke').value);
-						if(node.hasAttribute('stroke-width')) strokeWidth = +node.attributes.getNamedItem('stroke-width').value;
-						if(node.hasAttribute('fill')) fill = Svg.parseStyle(node.attributes.getNamedItem('fill').value);
-						else fill = 'rgb(0,0,0)';
-						
-						var o = new Sprite();
-						o.x = x1;
-						o.y = y1;
-						
-						o.alpha = opacity;
-						if(fill) o.graphics.fillStyle(fill);
-						if(stroke) o.graphics.strokeStyle(stroke);
-						o.graphics.drawRect(0,0,x2 - x1,y2 - y1);
-						if(fill) o.graphics.fill();
-						if(stroke) o.graphics.stroke();
-						
-						self.addChildAtPath(o, instance_name);
-					break;
-					case 'svg':
-						if(instance_name) {
-							var vb;
-							if(node.hasAttribute('viewBox')) vb = node.attributes.getNamedItem('viewBox').value.split(' ');
-							
-							var o = new Sprite();
-							o.name = instance_name;
-							o.x = 0 - vb[0];
-							o.y = 0 - vb[1];
-							this.addChildAtPath(o, instance_name);
-						}
-						self.parseXml(node);
-					break;
-					case 'text':
-						// <text instance-name="fullNameTxt" transform="matrix(1 0 0 1 63.5342 21.1387)" fill="#464646" font-family="'Arial-BoldMT'" font-size="12">{fullNameTxt}</text>
-						var t = new com.flanvas.text.TextField();
-						
-						var transform;
-						if(node.hasAttribute('transform')) transform = node.attributes.getNamedItem('transform').value;
-						if(node.hasAttribute('font-size')) t.size = node.attributes.getNamedItem('font-size').value;
-						if(node.hasAttribute('font-family')) t.font = node.attributes.getNamedItem('font-family').value;
-						if(node.hasAttribute('fill')) t.textColor = Utils.rgba(node.attributes.getNamedItem('fill').value);
-						if(node.firstChild.data) t.text = node.firstChild.data;
-						
-						for(var ti = 0; ti < node.childNodes.length; ++ti) {
-							var tin = node.childNodes[ti];
-							if(tin instanceof SVGTSpanElement) {
-								if(tin.hasAttribute('font-size')) t.size = tin.attributes.getNamedItem('font-size').value;
-								if(tin.hasAttribute('font-family')) t.font = tin.attributes.getNamedItem('font-family').value;
-								if(tin.hasAttribute('fill')) t.textColor = Utils.rgba(tin.attributes.getNamedItem('fill').value);
-								if(t.text) t.appendText('\n');
-								t.appendText(tin.firstChild.data);
-							}
-						}
-						
-						if(transform) {
-							if(transform.indexOf('matrix') >= 0) {
-								/**
-								 * apparently, ff likes to add commas during replace sometimes ?
-								 * to combat this, I added the "replace(/,/g,'')" code
-								 */
-								var arr = transform.replace(/.*\((.*)\)/, '$1').replace(/,/g,'').split(' ');
-								t.rotation = arr[0] * arr[1] + arr[2] * arr[3];
-								t.x = arr[4] - com.flanvas.text.TextField.PADDING.left;
-								t.y = arr[5] - t.size - com.flanvas.text.TextField.PADDING.top;
-							}
-						}
-						
-						self.addChildAtPath(t, instance_name);
-					break;
-					default:
-						if(String(node.nodeName).substr(0, 1) != "#") throw new Error("no type match for: " + node.nodeName);
-					break;
-				}
-			}
-		// } catch(e) {
-		// 	// we may be completely out of scope and 'throw' isn't working here so we're console.warning instead
-		// 	throw new Error(e);
-		// }
-	}
-	
-	/**
-	 * Event Class
-	 */
-	com.flanvas.events.Event = class extends Object {
-		constructor(type, bubbles, cancelable) {
-			super();
-
-			if(bubbles === undefined) bubbles = false;
-			if(cancelable === undefined) cancelable = false;
-			
-			this.bubbles = bubbles;
-			this.cancelable = cancelable;
-			this.type = type;
-			this.target = undefined;
-		}
-	}
-	com.flanvas.events.Event.ADDED = "added";
-	com.flanvas.events.Event.ADDED_TO_STAGE = "added_to_stage";
-	com.flanvas.events.Event.CHANGE = "change";
-	com.flanvas.events.Event.COMPLETE = "complete";
-	com.flanvas.events.Event.ENTER_FRAME = "enter_frame";
-	com.flanvas.events.Event.REMOVED = "removed";
-	com.flanvas.events.Event.REMOVED_FROM_STAGE = "removed_from_stage";
-	var Event = com.flanvas.events.Event;
-	
-	/**
-	 * com.flanvas.events.FocusEvent Class
-	 */
-	com.flanvas.events.FocusEvent = class extends com.flanvas.events.Event {
-		constructor(type, bubbles, cancelable) {
-			super(type, bubbles, cancelable);
-		}
-	}
-	com.flanvas.events.FocusEvent.FOCUS_IN = 'focus_in';
-	com.flanvas.events.FocusEvent.FOCUS_OUT = 'focus_out';
-	var FocusEvent = com.flanvas.events.FocusEvent;
-	
-	/**
-	 * com.flanvas.ui.Keyboard
-	 */
-	com.flanvas.ui.Keyboard = {};
-	com.flanvas.ui.Keyboard._capsLock;
-	com.flanvas.ui.Keyboard._numLock;
-	com.flanvas.ui.Keyboard.A = 65;
-	com.flanvas.ui.Keyboard.B = 66;
-	com.flanvas.ui.Keyboard.C = 67;
-	com.flanvas.ui.Keyboard.D = 68;
-	com.flanvas.ui.Keyboard.E = 69;
-	com.flanvas.ui.Keyboard.F = 70;
-	com.flanvas.ui.Keyboard.G = 71;
-	com.flanvas.ui.Keyboard.H = 72;
-	com.flanvas.ui.Keyboard.I = 73;
-	com.flanvas.ui.Keyboard.J = 74;
-	com.flanvas.ui.Keyboard.K = 75;
-	com.flanvas.ui.Keyboard.L = 76;
-	com.flanvas.ui.Keyboard.M = 77;
-	com.flanvas.ui.Keyboard.N = 78;
-	com.flanvas.ui.Keyboard.O = 79;
-	com.flanvas.ui.Keyboard.P = 80;
-	com.flanvas.ui.Keyboard.Q = 81;
-	com.flanvas.ui.Keyboard.R = 82;
-	com.flanvas.ui.Keyboard.S = 83;
-	com.flanvas.ui.Keyboard.T = 84;
-	com.flanvas.ui.Keyboard.U = 85;
-	com.flanvas.ui.Keyboard.V = 86;
-	com.flanvas.ui.Keyboard.W = 87;
-	com.flanvas.ui.Keyboard.X = 88;
-	com.flanvas.ui.Keyboard.Y = 89;
-	com.flanvas.ui.Keyboard.Z = 90;
-	com.flanvas.ui.Keyboard.ALTERNATE = 18;
-	com.flanvas.ui.Keyboard.BACKQUOTE = 192;
-	com.flanvas.ui.Keyboard.BACKSLASH = 220;
-	com.flanvas.ui.Keyboard.BACKSPACE = 8;
-	com.flanvas.ui.Keyboard.CAPSLOCK = 20;
-	com.flanvas.ui.Keyboard.COMMA = 188;
-	com.flanvas.ui.Keyboard.COMAND = 15;
-	com.flanvas.ui.Keyboard.CONTROL = 17;
-	com.flanvas.ui.Keyboard.INSERT = 45;
-	com.flanvas.ui.Keyboard.DELETE = 46;
-	com.flanvas.ui.Keyboard.DOWN = 40;
-	com.flanvas.ui.Keyboard.END = 35;
-	com.flanvas.ui.Keyboard.ENTER = 13;
-	com.flanvas.ui.Keyboard.EQUAL = 187;
-	com.flanvas.ui.Keyboard.ESCAPE = 27;
-	com.flanvas.ui.Keyboard.F1 = 112;
-	com.flanvas.ui.Keyboard.F2 = 113;
-	com.flanvas.ui.Keyboard.F3 = 114;
-	com.flanvas.ui.Keyboard.F4 = 115;
-	com.flanvas.ui.Keyboard.F5 = 116;
-	com.flanvas.ui.Keyboard.F6 = 117;
-	com.flanvas.ui.Keyboard.F7 = 118;
-	com.flanvas.ui.Keyboard.F8 = 119;
-	com.flanvas.ui.Keyboard.F9 = 120;
-	com.flanvas.ui.Keyboard.F10 = 121;
-	com.flanvas.ui.Keyboard.F11 = 122;
-	com.flanvas.ui.Keyboard.F12 = 123;
-	com.flanvas.ui.Keyboard.F13 = 124;
-	com.flanvas.ui.Keyboard.F14 = 125;
-	com.flanvas.ui.Keyboard.HOME = 36;
-	com.flanvas.ui.Keyboard.INSERT = 45;
-	com.flanvas.ui.Keyboard.LEFT = 37;
-	com.flanvas.ui.Keyboard.LEFTBRACKET = 219;
-	com.flanvas.ui.Keyboard.MINUS = 189;
-	com.flanvas.ui.Keyboard.NUMBER_0 = 48;
-	com.flanvas.ui.Keyboard.NUMBER_1 = 49;
-	com.flanvas.ui.Keyboard.NUMBER_2 = 50;
-	com.flanvas.ui.Keyboard.NUMBER_3 = 51;
-	com.flanvas.ui.Keyboard.NUMBER_4 = 52;
-	com.flanvas.ui.Keyboard.NUMBER_5 = 53;
-	com.flanvas.ui.Keyboard.NUMBER_6 = 54;
-	com.flanvas.ui.Keyboard.NUMBER_7 = 55;
-	com.flanvas.ui.Keyboard.NUMBER_8 = 56;
-	com.flanvas.ui.Keyboard.NUMBER_9 = 57;
-	com.flanvas.ui.Keyboard.NUMPAD = 21;
-	com.flanvas.ui.Keyboard.NUMPAD_0 = 96;
-	com.flanvas.ui.Keyboard.NUMPAD_1 = 97;
-	com.flanvas.ui.Keyboard.NUMPAD_2 = 98;
-	com.flanvas.ui.Keyboard.NUMPAD_3 = 99;
-	com.flanvas.ui.Keyboard.NUMPAD_4 = 100;
-	com.flanvas.ui.Keyboard.NUMPAD_5 = 101;
-	com.flanvas.ui.Keyboard.NUMPAD_6 = 102;
-	com.flanvas.ui.Keyboard.NUMPAD_7 = 103;
-	com.flanvas.ui.Keyboard.NUMPAD_8 = 104;
-	com.flanvas.ui.Keyboard.NUMPAD_9 = 105;
-	com.flanvas.ui.Keyboard.NUMPAD_ADD = 107;
-	com.flanvas.ui.Keyboard.NUMPAD_DECIMAL = 110;
-	com.flanvas.ui.Keyboard.NUMPAD_DIVIDE = 111;
-	com.flanvas.ui.Keyboard.NUMPAD_ENTER = 108;
-	com.flanvas.ui.Keyboard.NUMPAD_MULTIPLY = 106;
-	com.flanvas.ui.Keyboard.NUMPAD_SUBTRACT = 109;
-	com.flanvas.ui.Keyboard.PAGE_DOWN = 34;
-	com.flanvas.ui.Keyboard.PAGE_UP = 33;
-	com.flanvas.ui.Keyboard.PERIOD = 190;
-	com.flanvas.ui.Keyboard.QUOTE = 222;
-	com.flanvas.ui.Keyboard.RIGHT = 39;
-	com.flanvas.ui.Keyboard.RIGHTBRACKET = 221;
-	com.flanvas.ui.Keyboard.SEMICOLON = 186;
-	com.flanvas.ui.Keyboard.SHIFT = 16;
-	com.flanvas.ui.Keyboard.SLASH = 191;
-	com.flanvas.ui.Keyboard.SPACE = 32;
-	com.flanvas.ui.Keyboard.TAB = 9;
-	com.flanvas.ui.Keyboard.UP = 38;
-	
-	com.flanvas.ui.Keyboard.__defineGetter__('capsLock', function() {
-		return com.flanvas.ui.Keyboard._capsLock;
-	});
-	com.flanvas.ui.Keyboard.__defineGetter__('numLock', function() {
-		return com.flanvas.ui.Keyboard._numLock;
-	});
-	
-	var Keyboard = com.flanvas.ui.Keyboard;
-	
-	
-	/**
-	 * KeyboardEvent
-	 */
-	com.flanvas.events.KeyboardEvent = class extends com.flanvas.events.Event {
-		constructor(type, bubbles, cancelable, charCodeValue, keyCodeValue, keyLocationValue, ctrlKeyValue, altKeyValue, shiftKeyValue, controlKeyValue, commandKeyValue) {
-			super(type, bubbles, cancelable);
-
-			this._charCode = undefined;
-			this._commandKey = false;
-			this._controlKey = false;
-			this._keyCode = undefined;
-			
-			if(charCodeValue) this._charCode = charCodeValue;
-			if(commandKeyValue) this._commandKey = commandKeyValue;
-			if(controlKeyValue) this._controlKey = controlKeyValue;
-			if(keyCodeValue) this._keyCode = keyCodeValue;
-			
-			this.__defineGetter__('charCode', function() {
-				return this._charCode;
-			});
-			this.__defineGetter__('commandKey', function() {
-				return this._commandKey;
-			});
-			this.__defineGetter__('controlKey', function() {
-				return this._controlKey;
-			});
-			this.__defineGetter__('keyCode', function() {
-				return this._keyCode;
-			});
-		}
-	}
-	com.flanvas.events.KeyboardEvent.KEY_DOWN = 'key_down';
-	com.flanvas.events.KeyboardEvent.KEY_UP = 'key_up';
-	var KeyboardEvent = com.flanvas.events.KeyboardEvent;
-	
-	/**
-	 * IntervalManager Class
-	 */
-	class IntervalManager extends com.flanvas.events.EventDispatcher {
-		constructor() {
-			super();
-
-			var d = new Date();
-			this._current_id = 0;
-			this._fps = 0;
-			this._fps_throttle = [];
-			this._interval = setInterval("_f.intervalManager.update()", 10);
-			this._intervals = new Array();
-			this._last_time = 0;
-			this._start_time = d.getTime();
-			
-			this.__defineGetter__('fps', function() {
-				return this._fps;
-			});
-		}
-	}
-	IntervalManager.prototype.clearInterval = function(id) {
-		for(var i in this._intervals) {
-			if(this._intervals[i].id == id) {
-				this._intervals.splice(i, 1);
-				return 0;
-			}
-		}
-		return 1;
-	}
-	IntervalManager.prototype.setInterval = function(func, delay) {
-		this._intervals.push({"id":++this._current_id, "func":func, "delay":delay, "last_run":Utils.getTimer()})
-	}
-	IntervalManager.prototype.throttleAverage = function() {
-		var total = 0;
-		for(var i in this._fps_throttle) {
-			total += this._fps_throttle[i];
-		}
-		return total/this._fps_throttle.length;
-	}
-	IntervalManager.prototype.update = function() {
-		var avg = this.throttleAverage() || 0;
-		if(_f.stage) {
-			if(Utils.getTimer() > this._last_time + (1000 / (_f.stage.fps + avg * 2))) {
-				//if(_f.traceDiv && _f.clearTraceOnFrame) trace("", true);
-				if(_f.stage.canvas) { // without this, small errors cause a console mess
-					this.dispatchEvent(new Event(Event.ENTER_FRAME));
-					
-					this._fps = 1000 / (Utils.getTimer() - this._last_time);
-					this._last_time = Utils.getTimer();
-					while(this._fps_throttle.length > 10) this._fps_throttle.pop();
-					
-					// throttling needs more work. it only half helps.
-					this._fps_throttle.unshift(_f.stage.fps - this.fps);
-				}
-			}
-		}
-		
-		for(var i in this._intervals) {
-			var o = this._intervals[i];
-			if(Utils.getTimer() > o.last_run + o.delay) {
-				o.func();
-				o.last_run = Utils.getTimer();
-			}
-		}
-	}
-	
-	/**
-	 * LineCap Class
-	 */
-	function LineCap() {}
-	LineCap.BUTT = "butt";
-	LineCap.ROUND = "round";
-	LineCap.SQUARE = "square";
-	
-	/**
-	 * LineJoin Class
-	 */
-	function LineJoin() {}
-	LineJoin.ROUND = "round";
-	LineJoin.BEVEL = "bevel";
-	LineJoin.MITER = "miter";
-	
-	/**
-	 * com.flanvas.events.MouseEvent Class
-	 */
-	com.flanvas.events.MouseEvent = class extends com.flanvas.events.Event {
-		constructor(type, bubbles, cancelable, localX, localY, relatedObject, ctrlKey, altKey, shiftKey, buttonDown, delta, commandKey, controlKey, clickCount) {
-			super(type, bubbles, cancelable);
-
-			if(bubbles === undefined) bubbles = true;
-
-			if(localX === undefined) localX = undefined;
-			if(localY === undefined) localY = undefined;
-			if(relatedObject === undefined) relatedObject = null;
-			if(ctrlKey === undefined) ctrlKey = false;
-			if(altKey === undefined) altKey = false;
-			if(shiftKey === undefined) shiftKey = false;
-			if(buttonDown === undefined) buttonDown = false;
-			if(delta === undefined) delta = 0;
-			if(commandKey === undefined) commandKey = false;
-			if(controlKey === undefined) controlKey = false;
-			if(clickCount === undefined) clickCount = false;
-			
-			this.localX = localX;
-			this.localY = localY;
-			this.relatedObject = relatedObject;
-			this.ctrlKey = ctrlKey;
-			this.altKey = altKey;
-			this.shiftKey = shiftKey;
-			this.buttonDown = buttonDown;
-			this.delta = delta;
-			this.commandKey = commandKey;
-			this.controlKey = controlKey;
-			this.clickCount = clickCount;
-		}
-	}
-	com.flanvas.events.MouseEvent.CLICK = "click";
-	com.flanvas.events.MouseEvent.MOUSE_DOWN = "mouseDown";
-	com.flanvas.events.MouseEvent.MOUSE_MOVE = "mouseMove";
-	com.flanvas.events.MouseEvent.MOUSE_UP = "mouseUp";
-	com.flanvas.events.MouseEvent.ROLL_OUT = "rollOut";
-	com.flanvas.events.MouseEvent.ROLL_OVER = "rollOver";
-	com.flanvas.events.MouseEvent.RIGHT_CLICK = "rightClick";
-	com.flanvas.events.MouseEvent.RIGHT_MOUSE_DOWN = "rightMouseDown";
-	com.flanvas.events.MouseEvent.RIGHT_MOUSE_UP = "rightMouseUp";
-	var MouseEvent = com.flanvas.events.MouseEvent;
-	
-	/**
-	 * Stage Class
-	 */
-	com.flanvas.display.Stage = class extends DisplayObjectContainer {
-		constructor() {
-			super();
-
-			this._canvas = undefined;
-			this._context = "2d";
-			this._currentMouseTarget = undefined;
-			this._draw_stage_objects = false;
-			this._focusManager = new com.flanvas.managers.FocusManager(this);
-			this._fps = 24;
-			this._lastKeyDownEvent = undefined;
-			this._stage_height = undefined;
-			this._stage_width = undefined;
-			this._keyboard_attached = false;
-			
-			var self = this;
-			this.__defineGetter__('canvas', function() {
-				return this._canvas;
-			});
-			this.__defineSetter__('canvas', function(obj) {
-				this._canvas = obj;
-				
-				var mousePos = function(x, y) {
-					/**
-					 * subtract the offsets to get the actual mouse props for the canvas
-					 * after the canvas recieves modified x/y etc
-					 */
-					self._mouse_x = x - self.canvas.offsetLeft;
-					self._mouse_y = y - self.canvas.offsetTop;
-				}
-				
-				if((new RegExp('iphone|ipod|ipad', 'i')).test(navigator.userAgent)) {
-				//if(navigator.userAgent.match(/iphone|ipod|ipad/i)) {
-					//enables "mouse" for iphone
-					var touchType = function(event) {
-						if(event.targetTouches[0]) return "targetTouches";
-							else if(event.changedTouches[0]) return "changedTouches";
-						return "touches";
-					}
-					
-					this.canvas.addEventListener('touchstart', function(event) {
-						var tt = touchType(event);
-						mousePos(event[tt][0].clientX, event[tt][0].clientY);
-						self._currentMouseTarget.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN));
-					});
-					this.canvas.addEventListener('touchmove', function(event) {
-						var tt = touchType(event);
-						mousePos(event[tt][0].clientX, event[tt][0].clientY);
-						var t = self.findMouseTarget();
-						//self._currentMouseTarget = t;
-						t.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_MOVE));
-					});
-					this.canvas.addEventListener('touchend', function(event) {
-						var tt = touchType(event);
-						mousePos(event[tt][0].clientX, event[tt][0].clientY);
-						self._currentMouseTarget.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_UP));
-					});
-				} else {
-					// regular mouse listening
-
-					var wbtmet = function(which) { // which button to mouse event type
-						switch(event.which) {
-							case 1:
-								// default
-							break;
-							case 3:
-								return MouseEvent.RIGHT_MOUSE_DOWN;
-							break;
-						}
-
-						return MouseEvent.MOUSE_DOWN;
-					}
-
-					this.canvas.addEventListener('mousedown', function(event) {
-						mousePos(event.pageX, event.pageY);
-						self.focus = self._currentMouseTarget;
-						var met = wbtmet(event.which);
-						self._currentMouseTarget.dispatchEvent(new MouseEvent(met));
-					}, false);
-					this.canvas.addEventListener('mousemove', function(event) {
-						event.stopPropagation();
-						mousePos(event.pageX, event.pageY);
-						var t = self.findMouseTarget();
-						self._currentMouseTarget = t;
-						t.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_MOVE));
-					}, false);
-					this.canvas.addEventListener('mouseup', function(event) {
-						mousePos(event.pageX, event.pageY);
-						var met = wbtmet(event.which);
-						self._currentMouseTarget.dispatchEvent(new MouseEvent(met));
-					}, false);
-					this.canvas.addEventListener('contextMenu', function(event) {
-						mousePos(event.pageX, event.pageY);
-						self._currentMouseTarget.dispatchEvent(new MouseEvent(MouseEvent.RIGHT_MOUSE_CLICK));
-					})
-				}
-				
-				/**
-				 * I'm storing the keydown event for use with the keypress event because neither
-				 * the keyDownEvent nor the keyPressEvent contains both the correct 
-				 * event.charCode and event.keyCode (if both are contained, one is incorrect).
-				 * I'm sure there's a problem somewhere with doing this, but it's working
-				 * so far.
-				 */
-				this.keyDownHandler = function(event) {
-					event.stopPropagation();
-					//event.preventDefault();
-					self._lastKeyDownEvent = event;
-				}
-				this.keyUpHandler = function(event) {
-					event.stopPropagation();
-					//event.preventDefault();
-					event = new com.flanvas.events.KeyboardEvent(com.flanvas.events.KeyboardEvent.KEY_UP, null, null, event.charCode, event.keyCode, null, event.ctrlKey, event.altKey, event.shiftKey, event.ctrlKey, event.metaKey);
-					self.focus.dispatchEvent(event);
-				}
-				this.keyPressHandler = function(event) {
-					event.stopPropagation();
-					//event.preventDefault();
-					event = new com.flanvas.events.KeyboardEvent(com.flanvas.events.KeyboardEvent.KEY_DOWN, null, null, event.charCode, self._lastKeyDownEvent.keyCode, null, event.ctrlKey, event.altKey, event.shiftKey, event.ctrlKey, event.metaKey);
-					self.focus.dispatchEvent(event);
-				}
-
-				document.addEventListener('click', function(event) {
-					if(event.target === self._canvas) {
-						if(!self._keyboard_attached) {
-							document.addEventListener('keydown', self.keyDownHandler, false);
-							document.addEventListener('keypress', self.keyPressHandler, false);
-							document.addEventListener('keyup', self.keyUpHandler, false);
-							self._keyboard_attached = true;
-						}
-					} else {
-						document.removeEventListener('keydown', self.keyDownHandler);
-						document.removeEventListener('keypress', self.keyPressHandler);
-						document.removeEventListener('keyup', self.keyUpHandler);
-						self._keyboard_attached = false;
-					}
-				}, false);
-				
-				this.dispatchEvent(new Event(Stage.CANVAS_SET));
-			});
-			this.__defineGetter__('ctx', function() {
-				return this.canvas.getContext(this._context);
-			});
-			this.__defineGetter__('drawStageObjects', function() {
-				return self._draw_stage_objects;
-			});
-			this.__defineSetter__('drawStageObjects', function(bool) {
-				self._draw_stage_objects = bool;
-				self.invalidate();
-			});
-			this.__defineGetter__('focus', function() {
-				return this._focusManager.getFocus();
-			});
-			this.__defineSetter__('focus', function(component) {
-				this._focusManager.setFocus(component);
-			});
-			this.__defineGetter__('fps', function() {
-				return this._fps;
-			});
-			this.__defineSetter__('fps', function(val) {
-				this._fps = +val;
-			});
-			this.__defineGetter__('mouseX', function() {
-				return this._mouse_x;
-			});
-			this.__defineGetter__('mouseY', function() {
-				return this._mouse_y;
-			});
-			this.__defineGetter__('stageHeight', function() {
-				return this._canvas.height;
-			});
-			this.__defineGetter__('stageWidth', function() {
-				return this._canvas.width;
-			});
-			
-			this.addEventListener(Event.ENTER_FRAME, function(event) {
-				event.target.clear();
-				/**
-				 * start the drawing sequence, which is propagated downward 
-				 * to every item in the display list
-				 */
-				event.target.drawSelf();
-				
-				/**
-				 * process roll_over / roll_out stuff
-				 * we process these here because a mouse_move is not always happening when a roll_over happens due
-				 * to the fact that an item may animate to be underneath the mouse.
-				 */
-				var t = event.target.findMouseTarget();
-				//if(!this._currentMouseTarget) this._currentMouseTarget = t;
-				if(this._currentMouseTarget != t) {
-					if(this._currentMouseTarget) this._currentMouseTarget.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
-					this._currentMouseTarget = t;
-					this._currentMouseTarget.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
-				}
-			});
-		}
-
-		clear() {
-			// clears the canvas
-			this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-		}
-	}
-	com.flanvas.display.Stage.CANVAS_SET = "canvas_set";
-	// com.flanvas.display.Stage = class extends DisplayObjectContainer {}
-	/*
-	 * reduntant function which finds the object which the mouse
-	 * is on
-	 */
-	com.flanvas.display.Stage.prototype.findMouseTarget = function(obj) {
-		if(obj === undefined) obj = this;
-
-		// on no children close w/out processing.
-		if(!obj.numChildren) return obj;
-
-		for(var i = obj.numChildren - 1; i >= 0; --i) {
-			try {
-				if(obj.getChildAt(i).isMouseTarget()) return this.findMouseTarget(obj.getChildAt(i));
-			} catch(e) {
-				throw new Error("child is not an DisplayObject");
-			}
-		}
-		
-		return obj;
-	}
-	var Stage = com.flanvas.display.Stage;
-	
-	/**
-	 * MainTimeline Class
-	 */
-	class MainTimeline extends com.flanvas.events.EventDispatcher {
-		constructor() {
-			super();
-
-			MainTimeline.instance = this;
-			this._instance_count = 0;
-			this._instance_log = [];
-			this._stage = undefined;
-			
-			//this.clearTraceOnFrame = true;
-			this.intervalManager = new IntervalManager();
-			this.traceDiv = undefined;
-			this.traceDraw = false;
-			
-			this.__defineGetter__('stage', function() {
-				return this._stage;
-			});
-		}
-	}
-	MainTimeline.prototype.genId = function() {
-		return "instance" + String(++this._instance_count);
-	}
-	MainTimeline.prototype.getObjByUid = function(uid) {
-		if(this._instance_log[uid]) {
-			return this._instance_log[uid];
-		}
-		return null;
-	}
-	/**
-	 * generate unique id which works anywhere from the main timeline.
-	 * PROBABLY GOING TO REMOVE THIS (enables lazy programming)
-	 **/
-	MainTimeline.prototype.genUid = function(obj) {
-		var len = 12;
-		var chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890';
-		var uid = undefined;
-		
-		loop:
-		while(true) {
-			uid = '';
-			while(uid.length < len) {
-				uid += chars.substr(Math.floor(Math.random() * chars.length), 1);
-			}
-			
-			var neue = true;
-			for(var i = 0; i < this._instance_log.length; ++i) {
-				if(this._instance_log[i].uid == uid) neue = false;
-			}
-			if(neue) break loop;
-		}
-		
-		this._instance_log[uid] = obj;
-		return uid;
-	}
-	MainTimeline.prototype.setStage = function(obj) {
-		this._stage = obj;
-		this.stage.dispatchEvent(new Event(Event.ADDED_TO_STAGE));
-	}
-	
-	/**
-	 * Point Class
-	 */
-	// class Point { // doesn't work ??
-	var Point = class {
-		constructor(x, y) {
-			if(isNaN(x)) throw new ArgumentError("x must be a Number.");
-			if(isNaN(y)) throw new ArgumentError("y must be a Number.");
-			
-			this.x = +x;
-			this.y = +y;
-		}
-	}
-	
-	/**
-	 * Utils Class
-	 */
-	// function Utils() {}
-	class Utils extends Object {}
-	Utils.getTimer = function() {
-		var d = new Date();
-		return d.getTime() - _f.intervalManager._start_time;
-	}
-	Utils.stripContentType = function(doc) {
-		try {
-			var str = doc.getAllResponseHeaders();
-			var keyword = "Content-Type: ";
-		} catch (e) {
-			throw new Error("Is the image on a different domain? " + e);
-		}
-		
-		if(str.indexOf(keyword) < 0) {
-			throw new Error("No content-type specified for the loaded document. Is the URL correct? Or maybe a crossdomain policy is getting in the way?");
-		}
-		
-		str = str.substr(str.indexOf(keyword) + keyword.length);
-		str = str.substr(0, str.indexOf('\n'));
-		str = str.replace(/\n|\r| /gm,'');
-		//if(str.indexOf(';')) str = str.substr(0, str.indexOf(';'));
-		
-		return str;
-	}
-	/**
-	 * @param url:String The URL you want to have loaded via XHR
-	 * @param func:Function the function you want to be assigned to onreadystatechange
-	 */
-	Utils.xhr = function(url, func) {
-		var doc;
-		
-		if (window.XMLHttpRequest) {
-			doc = new XMLHttpRequest();
-		} else if (window.ActiveXObject) {
-			doc = new ActiveXObject("Microsoft.XMLHTTP");
-		}
-		
-		doc.open("GET", url, true);
-		
-		var self = this;
-		doc.onreadystatechange = func;
-		
-		doc.send(null);
-	}
-	/**
-	 * Plug in any color format and get back rgba
-	 */
-	Utils.rgba = function(val) {
-		var obj = {r:0,g:0,b:0,a:1.0};
-		
-		// remove quotes if found.
-		if(isNaN(val)) val = String(val).replace(/'|"/g, '');
-		
-		// is hexidecimal eg 0xRRGGBB
-		if(!isNaN(val)) {
-			val = val.toString(16);
-			while(val.length < 6) val = "0" + val;
-			// convert to hex, which will be converted in the next logic statment
-			val = "#" + val;
-		}
-		
-		// is #RGB or #RRGGBB or RRGGBBAA
-		// if val is a hex, convert to rgb
-		var hash = val.indexOf('#');
-		if(hash >= 0) {
-			val = val.substr(hash + 1);
-			
-			if(val.length < 4) {
-				// #RGB
-				obj.r = parseInt(val.substr(0, 1) + val.substr(0, 1), 16);
-				obj.g = parseInt(val.substr(1, 1) + val.substr(1, 1), 16);
-				obj.b = parseInt(val.substr(2, 1) + val.substr(2, 1), 16);
-			} else if(val.length < 7) {
-				// #RRGGBB
-				obj.r = parseInt(val.substr(0, 2), 16);
-				obj.g = parseInt(val.substr(2, 2), 16);
-				obj.b = parseInt(val.substr(4, 2), 16);
-			} else {
-				// #RRGGBBAA
-				obj.r = parseInt(val.substr(0, 2), 16);
-				obj.g = parseInt(val.substr(2, 2), 16);
-				obj.b = parseInt(val.substr(4, 2), 16);
-				obj.a = parseInt(val.substr(6, 2), 16) / 255;
-			}
-		}
-		
-		// is "black"
-		switch(val) {
-			case 'red':
-				obj.r = 255;
-			break;
-			case 'green':
-				obj.g = 255;
-			break;
-			case 'blue':
-				obj.b = 255;
-			break;
-			case 'black':
-			break;
-			case 'white':
-				obj.r = 255;
-				obj.g = 255;
-				obj.b = 255;
-			break;
-		}
-		
-		// is "rgba(0,0,0,1)"
-		if(val.indexOf('rgba') >= 0) return val;
-		
-		// is "rgb(0,0,0)"
-		if(val.indexOf('rgb') >= 0) return val;
-		
-		// if alpha is 1
-		if(this.a >= 1.0) return 'rgb(' + obj.r + ',' + obj.g + ',' + obj.b + ')';
-		
-		// if alpha is not 1
-		return 'rgba(' + obj.r + ',' + obj.g + ',' + obj.b + ',' + obj.a + ')';
-	}
-	/**
-	 * Converts text to xml thanks to a script from:
-	 * http://www.hiteshagrawal.com/javascript/convert-xml-document-to-string-in-javascript
-	 */
-	Utils.strToXml = function(str) {
-		if (window.ActiveXObject) {
-			xml = new ActiveXObject("Microsoft.XMLDOM");
-			xml.async = "false";
-			xml.loadXML(str);
-			return xml;
-		} else {
-			return (new DOMParser()).parseFromString(str,"text/xml");
-		}
-	}
-	/**
-	 * Converts xml to text
-	 */
-	Utils.xmlToStr = function(xml) {
-		var str = '';
-		
-		if(window.ActiveXObject) {
-			str = xml.xml;
-		} else {
-			str = (new XMLSerializer()).serializeToString(xml);
-		}
-		
-		return str.replace(/'/g,'').replace(/\n|\r|\v|\t|\f|\0/g,'');
-	}
-	/**
-	 * creates a canvas that can be used or disposed
-	 * @param ctx:Boolean returns a canvas on false and returns a context on true. default is true.
-	 *
-	 * @return:* Returns a Canvas or Canvas.context depending on @ctx
-	 */
-	Utils.virtualContext = function(ctx) {
-		if(ctx === undefined) ctx = true;
-		if(ctx) return document.createElement('canvas').getContext('2d');
-		return document.createElement('canvas');
-	}
-	
-	/**
-	 * helpful functions
-	 */
-	function dump(obj, funcs) {
-		if(funcs === undefined) funcs = true;
-		
-		var str = "";
-		if(obj instanceof Array) {
-			str += "array(\n";
-			for(var i in obj) {
-				str += "\t" + i + ": " + obj[i] + ",\n";
-			}
-			str += ")";
-		} else {
-			for(var i in obj) {
-				try {
-					if(obj[i] instanceof Function) {
-						if(funcs) str += i + "()\n";
-					} else {
-						str += i + ": " + String(obj[i]).substr(0, 50) + "\n";
-						//str += obj[i];
-					}
-				} catch(e) {}
-			}
-		}
-		console.warn(str);
-	}
-	
-	var _f = new MainTimeline();
-	_f.VERSION = "0.033";
-	var stage = new com.flanvas.display.Stage();
-	_f.setStage(stage);
-	
-	/*
-	function trace() {
-		try {
-			console.log(arguments);
-		} catch(e) {
-			if(_f.traceDiv) {
-				if(clear) {
-					_f.traceDiv.innerHTML = '';
-				}
-				_f.traceDiv.innerHTML = _f.traceDiv.innerHTML + param + "<br>";
-			} else {
-				//console.warn(param);
-			}
-		}
-	}
-	*/
-	function trace() {
-		if(console) console.log.apply(console, arguments);
-		else {
-			var str = "";
-			for(var i = 0; i < arguments.length; ++i) {
-				str += arguments[i];
-				if(i != arguments.length - 1) str += ", "; 
-			}
-			console.warn(str);
-		}
-	}
-} catch(e) {
-	console.error(e);
-	// throw new Error("Flanvas Error: " + e);
+			out.r = (n >> 16) & 255; out.g = (n >> 8) & 255; out.b = n & 255;
+		}
+		return out;
+	}
+	let s = String(val).trim().replace(/['"]/g, '').toLowerCase();
+	if (s === 'transparent') { out.a = 0; return out; }
+	if (s in NAMED_COLORS) return parseColor(NAMED_COLORS[s], out.a);
+	if (s[0] === '#') {
+		s = s.slice(1);
+		if (s.length === 3 || s.length === 4) s = s.split('').map(c => c + c).join('');
+		out.r = parseInt(s.substr(0, 2), 16) || 0;
+		out.g = parseInt(s.substr(2, 2), 16) || 0;
+		out.b = parseInt(s.substr(4, 2), 16) || 0;
+		if (s.length >= 8) out.a *= parseInt(s.substr(6, 2), 16) / 255;
+		return out;
+	}
+	const m = s.match(/rgba?\s*\(([^)]*)\)/);
+	if (m) {
+		const p = m[1].split(',').map(x => parseFloat(x));
+		out.r = p[0] || 0; out.g = p[1] || 0; out.b = p[2] || 0;
+		if (p.length > 3 && !isNaN(p[3])) out.a *= p[3];
+	}
+	return out;
 }
+
+function cssColor(r, g, b, a) {
+	return 'rgba(' + Math.round(clamp(r, 0, 255)) + ',' + Math.round(clamp(g, 0, 255)) + ',' +
+		Math.round(clamp(b, 0, 255)) + ',' + clamp(a, 0, 1) + ')';
+}
+
+/** Converts a color to an rgba() string. Kept for backwards compatibility. */
+function rgba(val) {
+	const c = parseColor(val, 1, true);
+	return cssColor(c.r, c.g, c.b, c.a);
+}
+
+let measureCtx = null;
+function scratchContext() {
+	if (!measureCtx) {
+		const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
+		measureCtx = c.getContext('2d');
+	}
+	measureCtx.setTransform(1, 0, 0, 1, 0, 0);
+	return measureCtx;
+}
+
+function createCanvas(w, h) {
+	const c = document.createElement('canvas');
+	c.width = Math.max(1, Math.ceil(w));
+	c.height = Math.max(1, Math.ceil(h));
+	return c;
+}
+
+let traceTarget = null;
+function trace() {
+	const args = Array.prototype.slice.call(arguments);
+	console.log.apply(console, args);
+	const div = traceTarget || (MainTimeline.instance && MainTimeline.instance.traceDiv);
+	if (div) {
+		const line = document.createElement('div');
+		line.textContent = args.map(String).join(' ');
+		div.appendChild(line);
+	}
+}
+
+/* ------------------------------------------------------------------ */
+/* geometry                                                            */
+/* ------------------------------------------------------------------ */
+
+class Point {
+	constructor(x = 0, y = 0) { this.x = +x; this.y = +y; }
+	get length() { return Math.sqrt(this.x * this.x + this.y * this.y); }
+	add(p) { return new Point(this.x + p.x, this.y + p.y); }
+	subtract(p) { return new Point(this.x - p.x, this.y - p.y); }
+	clone() { return new Point(this.x, this.y); }
+	equals(p) { return p && p.x === this.x && p.y === this.y; }
+	offset(dx, dy) { this.x += dx; this.y += dy; }
+	normalize(len = 1) { const l = this.length; if (l) { this.x *= len / l; this.y *= len / l; } }
+	setTo(x, y) { this.x = x; this.y = y; }
+	toString() { return '(x=' + this.x + ', y=' + this.y + ')'; }
+	static distance(a, b) { return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)); }
+	static interpolate(a, b, f) { return new Point(b.x + (a.x - b.x) * f, b.y + (a.y - b.y) * f); }
+	static polar(len, angle) { return new Point(len * Math.cos(angle), len * Math.sin(angle)); }
+}
+
+class Rectangle {
+	constructor(x = 0, y = 0, width = 0, height = 0) { this.x = +x; this.y = +y; this.width = +width; this.height = +height; }
+	get left() { return this.x; }
+	get top() { return this.y; }
+	get right() { return this.x + this.width; }
+	get bottom() { return this.y + this.height; }
+	get topLeft() { return new Point(this.x, this.y); }
+	get bottomRight() { return new Point(this.right, this.bottom); }
+	get size() { return new Point(this.width, this.height); }
+	clone() { return new Rectangle(this.x, this.y, this.width, this.height); }
+	contains(x, y) { return x >= this.x && x < this.right && y >= this.y && y < this.bottom; }
+	containsPoint(p) { return this.contains(p.x, p.y); }
+	containsRect(r) { return r.x >= this.x && r.y >= this.y && r.right <= this.right && r.bottom <= this.bottom; }
+	equals(r) { return r && r.x === this.x && r.y === this.y && r.width === this.width && r.height === this.height; }
+	isEmpty() { return this.width <= 0 || this.height <= 0; }
+	setEmpty() { this.x = this.y = this.width = this.height = 0; }
+	setTo(x, y, w, h) { this.x = x; this.y = y; this.width = w; this.height = h; }
+	inflate(dx, dy) { this.x -= dx; this.y -= dy; this.width += dx * 2; this.height += dy * 2; }
+	offset(dx, dy) { this.x += dx; this.y += dy; }
+	intersects(r) { return !this.intersection(r).isEmpty(); }
+	intersection(r) {
+		const x = Math.max(this.x, r.x), y = Math.max(this.y, r.y);
+		const w = Math.min(this.right, r.right) - x, h = Math.min(this.bottom, r.bottom) - y;
+		return w > 0 && h > 0 ? new Rectangle(x, y, w, h) : new Rectangle();
+	}
+	union(r) {
+		if (this.isEmpty()) return r.clone();
+		if (r.isEmpty()) return this.clone();
+		const x = Math.min(this.x, r.x), y = Math.min(this.y, r.y);
+		return new Rectangle(x, y, Math.max(this.right, r.right) - x, Math.max(this.bottom, r.bottom) - y);
+	}
+	toString() { return '(x=' + this.x + ', y=' + this.y + ', w=' + this.width + ', h=' + this.height + ')'; }
+}
+
+/** Mutable min/max accumulator used for bounds math. */
+class Bounds {
+	constructor() { this.minX = Infinity; this.minY = Infinity; this.maxX = -Infinity; this.maxY = -Infinity; }
+	add(x, y) {
+		if (x < this.minX) this.minX = x; if (x > this.maxX) this.maxX = x;
+		if (y < this.minY) this.minY = y; if (y > this.maxY) this.maxY = y;
+	}
+	addRect(r, m) {
+		if (!r || r.minX === Infinity) return;
+		if (!m) { this.add(r.minX, r.minY); this.add(r.maxX, r.maxY); return; }
+		const pts = [[r.minX, r.minY], [r.maxX, r.minY], [r.maxX, r.maxY], [r.minX, r.maxY]];
+		for (const p of pts) this.add(m.a * p[0] + m.c * p[1] + m.tx, m.b * p[0] + m.d * p[1] + m.ty);
+	}
+	inflate(n) { if (this.minX !== Infinity) { this.minX -= n; this.minY -= n; this.maxX += n; this.maxY += n; } }
+	get empty() { return this.minX === Infinity; }
+	toRectangle() { return this.empty ? new Rectangle() : new Rectangle(this.minX, this.minY, this.maxX - this.minX, this.maxY - this.minY); }
+}
+
+class Matrix {
+	constructor(a = 1, b = 0, c = 0, d = 1, tx = 0, ty = 0) { this.a = a; this.b = b; this.c = c; this.d = d; this.tx = tx; this.ty = ty; }
+	clone() { return new Matrix(this.a, this.b, this.c, this.d, this.tx, this.ty); }
+	copyFrom(m) { this.a = m.a; this.b = m.b; this.c = m.c; this.d = m.d; this.tx = m.tx; this.ty = m.ty; return this; }
+	setTo(a, b, c, d, tx, ty) { this.a = a; this.b = b; this.c = c; this.d = d; this.tx = tx; this.ty = ty; return this; }
+	identity() { return this.setTo(1, 0, 0, 1, 0, 0); }
+	/** Applies m after this matrix (AS3 semantics). */
+	concat(m) {
+		const a = this.a * m.a + this.b * m.c, b = this.a * m.b + this.b * m.d;
+		const c = this.c * m.a + this.d * m.c, d = this.c * m.b + this.d * m.d;
+		const tx = this.tx * m.a + this.ty * m.c + m.tx, ty = this.tx * m.b + this.ty * m.d + m.ty;
+		return this.setTo(a, b, c, d, tx, ty);
+	}
+	invert() {
+		const det = this.a * this.d - this.b * this.c;
+		if (!det) return this.setTo(0, 0, 0, 0, -this.tx, -this.ty);
+		const a = this.d / det, b = -this.b / det, c = -this.c / det, d = this.a / det;
+		const tx = -(a * this.tx + c * this.ty), ty = -(b * this.tx + d * this.ty);
+		return this.setTo(a, b, c, d, tx, ty);
+	}
+	translate(dx, dy) { this.tx += dx; this.ty += dy; return this; }
+	scale(sx, sy) { return this.concat(new Matrix(sx, 0, 0, sy, 0, 0)); }
+	rotate(angle) { const c = Math.cos(angle), s = Math.sin(angle); return this.concat(new Matrix(c, s, -s, c, 0, 0)); }
+	createBox(sx, sy, rotation = 0, tx = 0, ty = 0) {
+		const c = Math.cos(rotation), s = Math.sin(rotation);
+		return this.setTo(sx * c, sx * s, -sy * s, sy * c, tx, ty);
+	}
+	/** Gradient boxes map the 1638.4 x 1638.4 gradient square onto width x height. */
+	createGradientBox(width, height, rotation = 0, tx = 0, ty = 0) {
+		this.createBox(width / 1638.4, height / 1638.4, rotation, tx + width / 2, ty + height / 2);
+		return this;
+	}
+	transformPoint(p) { return new Point(this.a * p.x + this.c * p.y + this.tx, this.b * p.x + this.d * p.y + this.ty); }
+	deltaTransformPoint(p) { return new Point(this.a * p.x + this.c * p.y, this.b * p.x + this.d * p.y); }
+	toDOMMatrix() { return new DOMMatrix([this.a, this.b, this.c, this.d, this.tx, this.ty]); }
+	toString() { return '(a=' + this.a + ', b=' + this.b + ', c=' + this.c + ', d=' + this.d + ', tx=' + this.tx + ', ty=' + this.ty + ')'; }
+}
+
+class ColorTransform {
+	constructor(redMultiplier = 1, greenMultiplier = 1, blueMultiplier = 1, alphaMultiplier = 1,
+		redOffset = 0, greenOffset = 0, blueOffset = 0, alphaOffset = 0) {
+		this.redMultiplier = redMultiplier; this.greenMultiplier = greenMultiplier;
+		this.blueMultiplier = blueMultiplier; this.alphaMultiplier = alphaMultiplier;
+		this.redOffset = redOffset; this.greenOffset = greenOffset;
+		this.blueOffset = blueOffset; this.alphaOffset = alphaOffset;
+	}
+	/** Setting color tints everything to that solid color, like AS3. */
+	get color() { return (this.redOffset << 16) | (this.greenOffset << 8) | this.blueOffset; }
+	set color(val) {
+		const c = parseColor(val);
+		this.redMultiplier = this.greenMultiplier = this.blueMultiplier = 0;
+		this.redOffset = c.r; this.greenOffset = c.g; this.blueOffset = c.b;
+	}
+	clone() {
+		return new ColorTransform(this.redMultiplier, this.greenMultiplier, this.blueMultiplier, this.alphaMultiplier,
+			this.redOffset, this.greenOffset, this.blueOffset, this.alphaOffset);
+	}
+	/** this = this applied after `second` (second is the inner/child transform). */
+	concat(second) {
+		this.redOffset += second.redOffset * this.redMultiplier;
+		this.greenOffset += second.greenOffset * this.greenMultiplier;
+		this.blueOffset += second.blueOffset * this.blueMultiplier;
+		this.alphaOffset += second.alphaOffset * this.alphaMultiplier;
+		this.redMultiplier *= second.redMultiplier;
+		this.greenMultiplier *= second.greenMultiplier;
+		this.blueMultiplier *= second.blueMultiplier;
+		this.alphaMultiplier *= second.alphaMultiplier;
+		return this;
+	}
+	get isIdentity() {
+		return this.redMultiplier === 1 && this.greenMultiplier === 1 && this.blueMultiplier === 1 && this.alphaMultiplier === 1 &&
+			!this.redOffset && !this.greenOffset && !this.blueOffset && !this.alphaOffset;
+	}
+	get tintsColor() {
+		return this.redMultiplier !== 1 || this.greenMultiplier !== 1 || this.blueMultiplier !== 1 ||
+			this.redOffset || this.greenOffset || this.blueOffset;
+	}
+	/** Applies to r,g,b in 0..255 and a in 0..1; returns a css color. */
+	css(r, g, b, a) {
+		return cssColor(r * this.redMultiplier + this.redOffset, g * this.greenMultiplier + this.greenOffset,
+			b * this.blueMultiplier + this.blueOffset, a * this.alphaMultiplier + this.alphaOffset / 255);
+	}
+	toString() {
+		return '(redMultiplier=' + this.redMultiplier + ', greenMultiplier=' + this.greenMultiplier + ', blueMultiplier=' +
+			this.blueMultiplier + ', alphaMultiplier=' + this.alphaMultiplier + ', redOffset=' + this.redOffset +
+			', greenOffset=' + this.greenOffset + ', blueOffset=' + this.blueOffset + ', alphaOffset=' + this.alphaOffset + ')';
+	}
+}
+const IDENTITY_CT = new ColorTransform();
+
+class Transform {
+	constructor(displayObject) { this._displayObject = displayObject; }
+	get matrix() { return this._displayObject._getMatrix().clone(); }
+	set matrix(m) { this._displayObject._setMatrix(m); }
+	get colorTransform() { return this._displayObject._colorTransform.clone(); }
+	set colorTransform(ct) { this._displayObject._colorTransform = ct ? ct.clone() : new ColorTransform(); }
+	get concatenatedMatrix() { return this._displayObject._getConcatenatedMatrix(); }
+	get concatenatedColorTransform() {
+		const chain = [];
+		for (let o = this._displayObject; o; o = o.parent) chain.unshift(o);
+		const ct = new ColorTransform();
+		for (const o of chain) ct.concat(o._getLocalColorTransform());
+		return ct;
+	}
+	get pixelBounds() { return this._displayObject.getBounds(this._displayObject.stage || this._displayObject); }
+}
+
+/* ------------------------------------------------------------------ */
+/* events                                                              */
+/* ------------------------------------------------------------------ */
+
+class FEvent {
+	constructor(type, bubbles = false, cancelable = false) {
+		this.type = type;
+		this.bubbles = !!bubbles;
+		this.cancelable = !!cancelable;
+		this.target = null;
+		this.currentTarget = null;
+		this.eventPhase = 0;
+		this._stop = false;
+		this._stopNow = false;
+		this._defaultPrevented = false;
+	}
+	clone() { const e = Object.create(Object.getPrototypeOf(this)); Object.assign(e, this); e.target = e.currentTarget = null; e._stop = e._stopNow = false; return e; }
+	stopPropagation() { this._stop = true; }
+	stopImmediatePropagation() { this._stop = this._stopNow = true; }
+	preventDefault() { if (this.cancelable) this._defaultPrevented = true; }
+	isDefaultPrevented() { return this._defaultPrevented; }
+	toString() { return '[Event type="' + this.type + '" bubbles=' + this.bubbles + ']'; }
+}
+Object.assign(FEvent, {
+	ACTIVATE: 'activate', ADDED: 'added', ADDED_TO_STAGE: 'addedToStage', CANCEL: 'cancel', CHANGE: 'change',
+	CLOSE: 'close', COMPLETE: 'complete', DEACTIVATE: 'deactivate', ENTER_FRAME: 'enterFrame', EXIT_FRAME: 'exitFrame',
+	FRAME_CONSTRUCTED: 'frameConstructed', INIT: 'init', OPEN: 'open', REMOVED: 'removed',
+	REMOVED_FROM_STAGE: 'removedFromStage', RENDER: 'render', RESIZE: 'resize', SCROLL: 'scroll', SELECT: 'select',
+	UNLOAD: 'unload', CAPTURING_PHASE: 1, AT_TARGET: 2, BUBBLING_PHASE: 3
+});
+
+class FMouseEvent extends FEvent {
+	constructor(type, bubbles = true, cancelable = false, localX = NaN, localY = NaN, relatedObject = null,
+		ctrlKey = false, altKey = false, shiftKey = false, buttonDown = false, delta = 0) {
+		super(type, bubbles, cancelable);
+		this.localX = localX; this.localY = localY; this.relatedObject = relatedObject;
+		this.ctrlKey = ctrlKey; this.altKey = altKey; this.shiftKey = shiftKey;
+		this.buttonDown = buttonDown; this.delta = delta;
+		this.stageX = NaN; this.stageY = NaN;
+		this.commandKey = false; this.controlKey = ctrlKey;
+	}
+}
+Object.assign(FMouseEvent, {
+	CLICK: 'click', DOUBLE_CLICK: 'doubleClick', MOUSE_DOWN: 'mouseDown', MOUSE_MOVE: 'mouseMove',
+	MOUSE_OUT: 'mouseOut', MOUSE_OVER: 'mouseOver', MOUSE_UP: 'mouseUp', MOUSE_WHEEL: 'mouseWheel',
+	ROLL_OUT: 'rollOut', ROLL_OVER: 'rollOver', RIGHT_CLICK: 'rightClick', RIGHT_MOUSE_DOWN: 'rightMouseDown',
+	RIGHT_MOUSE_UP: 'rightMouseUp', MIDDLE_CLICK: 'middleClick', MIDDLE_MOUSE_DOWN: 'middleMouseDown',
+	MIDDLE_MOUSE_UP: 'middleMouseUp', RELEASE_OUTSIDE: 'releaseOutside'
+});
+
+class FKeyboardEvent extends FEvent {
+	constructor(type, bubbles = true, cancelable = false, charCode = 0, keyCode = 0, keyLocation = 0,
+		ctrlKey = false, altKey = false, shiftKey = false, controlKey = false, commandKey = false) {
+		super(type, bubbles, cancelable);
+		this.charCode = charCode; this.keyCode = keyCode; this.keyLocation = keyLocation;
+		this.ctrlKey = ctrlKey; this.altKey = altKey; this.shiftKey = shiftKey;
+		this.controlKey = controlKey; this.commandKey = commandKey;
+		this.key = '';
+	}
+}
+Object.assign(FKeyboardEvent, { KEY_DOWN: 'keyDown', KEY_UP: 'keyUp' });
+
+class FFocusEvent extends FEvent {
+	constructor(type, bubbles = true, cancelable = false, relatedObject = null) {
+		super(type, bubbles, cancelable);
+		this.relatedObject = relatedObject;
+	}
+}
+Object.assign(FFocusEvent, { FOCUS_IN: 'focusIn', FOCUS_OUT: 'focusOut' });
+
+class IOErrorEvent extends FEvent {
+	constructor(type, bubbles = false, cancelable = false, text = '') { super(type, bubbles, cancelable); this.text = text; }
+}
+IOErrorEvent.IO_ERROR = 'ioError';
+
+class ProgressEvent extends FEvent {
+	constructor(type, bubbles = false, cancelable = false, bytesLoaded = 0, bytesTotal = 0) {
+		super(type, bubbles, cancelable); this.bytesLoaded = bytesLoaded; this.bytesTotal = bytesTotal;
+	}
+}
+ProgressEvent.PROGRESS = 'progress';
+
+class TimerEvent extends FEvent {}
+Object.assign(TimerEvent, { TIMER: 'timer', TIMER_COMPLETE: 'timerComplete' });
+
+// Objects with ENTER_FRAME listeners. AS3 sends ENTER_FRAME to every
+// display object, on the display list or not, so this is a plain registry.
+const enterFrameRegistry = new Set();
+
+class EventDispatcher {
+	constructor() { this._listeners = null; }
+
+	addEventListener(type, listener, useCapture = false, priority = 0) {
+		if (!type) throw new ArgumentError('parameter type must be specified');
+		if (!listener) throw new ArgumentError('parameter listener must be specified');
+		if (!this._listeners) this._listeners = {};
+		const list = this._listeners[type] || (this._listeners[type] = []);
+		for (const l of list) if (l.listener === listener && l.useCapture === !!useCapture) return;
+		list.push({ listener, useCapture: !!useCapture, priority: +priority || 0 });
+		list.sort((a, b) => b.priority - a.priority);
+		if (type === FEvent.ENTER_FRAME) enterFrameRegistry.add(this);
+	}
+
+	removeEventListener(type, listener, useCapture = false) {
+		const list = this._listeners && this._listeners[type];
+		if (!list) return;
+		for (let i = 0; i < list.length; ++i) {
+			if (list[i].listener === listener && list[i].useCapture === !!useCapture) { list.splice(i, 1); break; }
+		}
+		if (!list.length) {
+			delete this._listeners[type];
+			if (type === FEvent.ENTER_FRAME) enterFrameRegistry.delete(this);
+		}
+	}
+
+	hasEventListener(type) { return !!(this._listeners && this._listeners[type]); }
+
+	willTrigger(type) {
+		for (let o = this; o; o = o.parent) if (o.hasEventListener(type)) return true;
+		return false;
+	}
+
+	dispatchEvent(event) {
+		if (typeof event === 'string') event = new FEvent(event);
+		else if (!(event instanceof FEvent)) event = Object.assign(new FEvent(event.type, event.bubbles, event.cancelable), { detail: event.detail });
+		else if (event.target) event = event.clone();
+		event.target = this;
+
+		const ancestors = [];
+		for (let p = this.parent; p; p = p.parent) ancestors.push(p);
+
+		event.eventPhase = FEvent.CAPTURING_PHASE;
+		for (let i = ancestors.length - 1; i >= 0 && !event._stop; --i) ancestors[i]._invoke(event, true);
+		event.eventPhase = FEvent.AT_TARGET;
+		if (!event._stop) this._invoke(event, false);
+		if (event.bubbles) {
+			event.eventPhase = FEvent.BUBBLING_PHASE;
+			for (let i = 0; i < ancestors.length && !event._stop; ++i) ancestors[i]._invoke(event, false);
+		}
+		return !event._defaultPrevented;
+	}
+
+	_invoke(event, capture) {
+		const list = this._listeners && this._listeners[event.type];
+		if (!list) return;
+		for (const l of list.slice()) {
+			if (l.useCapture !== capture) continue;
+			event.currentTarget = this;
+			const fn = l.listener;
+			try {
+				if (Array.isArray(fn)) fn[0][fn[1]].call(fn[0], event); // legacy [object, 'method'] listeners
+				else fn.call(this, event);
+			} catch (e) {
+				console.error(e);
+			}
+			if (event._stopNow) break;
+		}
+	}
+
+	toString() { return '[object ' + this.constructor.name + ']'; }
+}
+
+/* ------------------------------------------------------------------ */
+/* errors                                                              */
+/* ------------------------------------------------------------------ */
+
+class ArgumentError extends Error { constructor(msg) { super(msg); this.name = 'ArgumentError'; } }
+class RangeError_ extends Error { constructor(msg) { super(msg); this.name = 'RangeError'; } }
+
+/* ------------------------------------------------------------------ */
+/* filters                                                             */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Filters work on an offscreen layer holding the whole rendered object (see
+ * DisplayObject._renderFiltered), like Flash. Filter sizes are in stage pixels and do not
+ * grow when the object is scaled. Blur amounts follow Flash's box blur: `quality` passes
+ * of width blurX make a blur of about blurX * sqrt(quality / 12) standard deviation.
+ */
+class BitmapFilter {
+	clone() { return Object.assign(Object.create(Object.getPrototypeOf(this)), this); }
+	_margin(scale) { return 0; }
+	_filter(src, scale) { return src; }
+}
+
+function blurSigma(bx, by, quality) { return (bx + by) / 2 * Math.sqrt(Math.max(1, quality || 1) / 12); }
+
+function layerCanvas(w, h) {
+	const c = typeof document !== 'undefined' ? document.createElement('canvas') : new OffscreenCanvas(w, h);
+	c.width = w; c.height = h;
+	return c;
+}
+
+/** Drop shadow and glow: a blurred, offset, colored copy of the layer's alpha. */
+function shadowFilter(src, f, scale, dx, dy) {
+	const w = src.width, h = src.height;
+	let shape = src;
+	if (f.inner) {
+		// an inner shadow is the shadow of everything outside the object
+		shape = layerCanvas(w, h);
+		const s = shape.getContext('2d');
+		s.fillRect(0, 0, w, h);
+		s.globalCompositeOperation = 'destination-out';
+		s.drawImage(src, 0, 0);
+	}
+	const c = parseColor(f.color);
+	const sh = layerCanvas(w, h);
+	const sc = sh.getContext('2d');
+	// draw the shape out of view and let only its shadow fall on the canvas
+	const far = w + 100;
+	sc.shadowColor = cssColor(c.r, c.g, c.b, 1);
+	sc.shadowBlur = 2 * blurSigma(f.blurX, f.blurY, f.quality) * scale;
+	sc.shadowOffsetX = dx * scale + far;
+	sc.shadowOffsetY = dy * scale;
+	sc.drawImage(shape, -far, 0);
+	sc.shadowColor = 'transparent';
+	if (f.strength !== 1 && w * h) {
+		const img = sc.getImageData(0, 0, w, h), d = img.data, k = Math.max(0, f.strength);
+		for (let i = 3; i < d.length; i += 4) d[i] = Math.min(255, d[i] * k);
+		sc.putImageData(img, 0, 0);
+	}
+	if (f.inner) { sc.globalCompositeOperation = 'destination-in'; sc.drawImage(src, 0, 0); }
+
+	const out = layerCanvas(w, h);
+	const o = out.getContext('2d');
+	const showObject = !f.knockout && !f.hideObject;
+	if (f.inner) {
+		if (showObject) o.drawImage(src, 0, 0);
+		o.globalAlpha = f.alpha;
+		o.globalCompositeOperation = showObject ? 'source-atop' : 'source-over';
+		o.drawImage(sh, 0, 0);
+	} else {
+		o.globalAlpha = f.alpha;
+		o.drawImage(sh, 0, 0);
+		o.globalAlpha = 1;
+		if (f.knockout) { o.globalCompositeOperation = 'destination-out'; o.drawImage(src, 0, 0); }
+		else if (showObject) o.drawImage(src, 0, 0);
+	}
+	return out;
+}
+
+class DropShadowFilter extends BitmapFilter {
+	/**
+	 * AS3 signature: (distance, angle, color, alpha, blurX, blurY, strength, quality, inner, knockout, hideObject).
+	 * The original Flanvas signature (color, blur, offsetX, offsetY) is still accepted when the
+	 * first argument is a color string.
+	 */
+	constructor(distance = 4, angle = 45, color = 0, alpha = 1, blurX = 4, blurY = 4, strength = 1, quality = 1, inner = false, knockout = false, hideObject = false) {
+		super();
+		if (typeof distance === 'string') {
+			const c = parseColor(distance);
+			const blur = arguments.length > 1 ? +angle : 2;
+			const ox = arguments.length > 2 ? +color : 5, oy = arguments.length > 3 ? +alpha : 5;
+			this.color = (c.r << 16) | (c.g << 8) | c.b; this.alpha = c.a;
+			this.blurX = this.blurY = blur;
+			this.distance = Math.sqrt(ox * ox + oy * oy);
+			this.angle = Math.atan2(oy, ox) / DEG;
+		} else {
+			Object.assign(this, { distance, angle, color, alpha, blurX, blurY });
+		}
+		Object.assign(this, { strength, quality, inner, knockout, hideObject });
+	}
+	_margin(scale) { return (3 * blurSigma(this.blurX, this.blurY, this.quality) + this.distance) * scale; }
+	_filter(src, scale) {
+		return shadowFilter(src, this, scale, Math.cos(this.angle * DEG) * this.distance, Math.sin(this.angle * DEG) * this.distance);
+	}
+}
+
+class GlowFilter extends BitmapFilter {
+	constructor(color = 0xff0000, alpha = 1, blurX = 6, blurY = 6, strength = 2, quality = 1, inner = false, knockout = false) {
+		super();
+		Object.assign(this, { color, alpha, blurX, blurY, strength, quality, inner, knockout });
+	}
+	_margin(scale) { return 3 * blurSigma(this.blurX, this.blurY, this.quality) * scale; }
+	_filter(src, scale) { return shadowFilter(src, this, scale, 0, 0); }
+}
+
+class BlurFilter extends BitmapFilter {
+	constructor(blurX = 4, blurY = 4, quality = 1) { super(); Object.assign(this, { blurX, blurY, quality }); }
+	_margin(scale) { return 3 * blurSigma(this.blurX, this.blurY, this.quality) * scale; }
+	_filter(src, scale) {
+		const sigma = blurSigma(this.blurX, this.blurY, this.quality) * scale;
+		if (sigma <= 0) return src;
+		const out = layerCanvas(src.width, src.height);
+		const o = out.getContext('2d');
+		if (!('filter' in o)) return src; // no canvas filter support (older Safari)
+		o.filter = 'blur(' + sigma + 'px)';
+		o.drawImage(src, 0, 0);
+		return out;
+	}
+}
+
+/** AS3 ColorMatrixFilter: a 4x5 matrix applied to straight (not premultiplied) RGBA. */
+class ColorMatrixFilter extends BitmapFilter {
+	constructor(matrix = null) {
+		super();
+		this.matrix = matrix || [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
+	}
+	_filter(src) {
+		const w = src.width, h = src.height;
+		if (!w || !h) return src;
+		const out = layerCanvas(w, h);
+		const o = out.getContext('2d');
+		o.drawImage(src, 0, 0);
+		const img = o.getImageData(0, 0, w, h), d = img.data, m = this.matrix;
+		for (let i = 0; i < d.length; i += 4) {
+			const r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
+			d[i] = m[0] * r + m[1] * g + m[2] * b + m[3] * a + m[4];
+			d[i + 1] = m[5] * r + m[6] * g + m[7] * b + m[8] * a + m[9];
+			d[i + 2] = m[10] * r + m[11] * g + m[12] * b + m[13] * a + m[14];
+			d[i + 3] = m[15] * r + m[16] * g + m[17] * b + m[18] * a + m[19];
+		}
+		o.putImageData(img, 0, 0);
+		return out;
+	}
+}
+
+/* ------------------------------------------------------------------ */
+/* drawing constants                                                   */
+/* ------------------------------------------------------------------ */
+
+const CapStyle = { NONE: 'butt', BUTT: 'butt', ROUND: 'round', SQUARE: 'square' };
+const JointStyle = { MITER: 'miter', ROUND: 'round', BEVEL: 'bevel' };
+const LineCap = { BUTT: 'butt', ROUND: 'round', SQUARE: 'square' };
+const LineJoin = { MITER: 'miter', ROUND: 'round', BEVEL: 'bevel' };
+const LineScaleMode = { NORMAL: 'normal', NONE: 'none', VERTICAL: 'vertical', HORIZONTAL: 'horizontal' };
+const GradientType = { LINEAR: 'linear', RADIAL: 'radial' };
+const SpreadMethod = { PAD: 'pad', REFLECT: 'reflect', REPEAT: 'repeat' };
+const InterpolationMethod = { RGB: 'rgb', LINEAR_RGB: 'linearRGB' };
+const GraphicsPathCommand = { NO_OP: 0, MOVE_TO: 1, LINE_TO: 2, CURVE_TO: 3, WIDE_MOVE_TO: 4, WIDE_LINE_TO: 5, CUBIC_CURVE_TO: 6 };
+const BlendMode = {
+	NORMAL: 'normal', LAYER: 'layer', MULTIPLY: 'multiply', SCREEN: 'screen', LIGHTEN: 'lighten', DARKEN: 'darken',
+	DIFFERENCE: 'difference', ADD: 'add', SUBTRACT: 'subtract', INVERT: 'invert', ALPHA: 'alpha', ERASE: 'erase',
+	OVERLAY: 'overlay', HARDLIGHT: 'hardlight'
+};
+const BLEND_TO_COMPOSITE = {
+	multiply: 'multiply', screen: 'screen', lighten: 'lighten', darken: 'darken', difference: 'difference',
+	add: 'lighter', overlay: 'overlay', hardlight: 'hard-light', erase: 'destination-out'
+};
+const HALF_GRADIENT = 819.2; // half of the 1638.4px gradient square
+
+/* ------------------------------------------------------------------ */
+/* Graphics                                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Fill/line style objects used internally:
+ *   {type:'solid', r, g, b, a}
+ *   {type:'linear'|'radial', stops:[[ratio0..1, r, g, b, a]], matrix:Matrix, spread, focal}
+ *   {type:'bitmap', source:BitmapData|canvas|image, matrix:Matrix|null, repeat, smooth}
+ * Line styles: {width, fill:<fill style>, caps, joints, miterLimit, scaleMode}
+ */
+function solidStyle(color, alpha, legacy) {
+	const c = parseColor(color, alpha === undefined ? 1 : alpha, legacy);
+	return { type: 'solid', r: c.r, g: c.g, b: c.b, a: c.a };
+}
+
+function gradientStyle(type, colors, alphas, ratios, matrix, spreadMethod, interpolationMethod, focalPointRatio) {
+	if (!colors || !colors.length) throw new ArgumentError('colors must be an array of colors, eg [0xff0000, 0x0000ff]');
+	const stops = [];
+	for (let i = 0; i < colors.length; ++i) {
+		const c = parseColor(colors[i]);
+		const a = alphas && alphas[i] !== undefined ? +alphas[i] : 1;
+		const r = ratios && ratios[i] !== undefined ? ratios[i] / 255 : (colors.length > 1 ? i / (colors.length - 1) : 0);
+		stops.push([clamp(r, 0, 1), c.r, c.g, c.b, a]);
+	}
+	return {
+		type: type === GradientType.RADIAL ? 'radial' : 'linear', stops,
+		matrix: matrix ? matrix.clone() : new Matrix().createGradientBox(100, 100),
+		spread: spreadMethod || SpreadMethod.PAD, interp: interpolationMethod || 'rgb', focal: +focalPointRatio || 0
+	};
+}
+
+class GraphicsItem {
+	constructor(cmds, fill, line) {
+		this.cmds = cmds; this.fill = fill; this.line = line;
+		this.d = null;           // optional SVG path data (used by the SWF converter)
+		this._path = null; this._bounds = null; this._fillPaths = null;
+		this.rule = 'evenodd';
+	}
+	get path() {
+		if (!this._path) {
+			if (this.d !== null) this._path = new Path2D(this.d);
+			else {
+				const p = new Path2D();
+				for (const c of this.cmds) {
+					switch (c[0]) {
+						case 'M': p.moveTo(c[1], c[2]); break;
+						case 'L': p.lineTo(c[1], c[2]); break;
+						case 'Q': p.quadraticCurveTo(c[1], c[2], c[3], c[4]); break;
+						case 'C': p.bezierCurveTo(c[1], c[2], c[3], c[4], c[5], c[6]); break;
+						case 'A': p.arc(c[1], c[2], c[3], c[4], c[5], c[6]); break;
+						case 'E': p.ellipse(c[1], c[2], c[3], c[4], 0, 0, Math.PI * 2); break;
+						case 'R': p.rect(c[1], c[2], c[3], c[4]); break;
+						case 'RR':
+							if (p.roundRect) p.roundRect(c[1], c[2], c[3], c[4], [{ x: c[5], y: c[6] }]);
+							else p.rect(c[1], c[2], c[3], c[4]);
+							break;
+						case 'Z': p.closePath(); break;
+					}
+				}
+				this._path = p;
+			}
+		}
+		return this._path;
+	}
+	get bounds() {
+		if (!this._bounds) {
+			const b = new Bounds();
+			for (const c of this.cmds) {
+				switch (c[0]) {
+					case 'M': case 'L': b.add(c[1], c[2]); break;
+					case 'Q': b.add(c[1], c[2]); b.add(c[3], c[4]); break;
+					case 'C': b.add(c[1], c[2]); b.add(c[3], c[4]); b.add(c[5], c[6]); break;
+					case 'A': b.add(c[1] - c[3], c[2] - c[3]); b.add(c[1] + c[3], c[2] + c[3]); break;
+					case 'E': b.add(c[1] - c[3], c[2] - c[4]); b.add(c[1] + c[3], c[2] + c[4]); break;
+					case 'R': case 'RR': b.add(c[1], c[2]); b.add(c[1] + c[3], c[2] + c[4]); break;
+				}
+			}
+			if (this.line) b.inflate(Math.max(this.line.width, 1) / 2);
+			this._bounds = b;
+		}
+		return this._bounds;
+	}
+}
+
+class Graphics {
+	constructor(owner) {
+		this._owner = owner || null;
+		this.clear();
+	}
+
+	get displayObject() { return this._owner; }
+	set displayObject(o) { this._owner = o; }
+	/** Retained draw items. Mostly useful for debugging. */
+	get data() { return this._items; }
+
+	clear() {
+		this._items = [];
+		this._cmds = [];
+		this._fill = null;
+		this._line = null;
+		this._lastCmds = null;
+		this._penX = this._penY = 0;
+		this._explicitBounds = null;
+		this._changed();
+	}
+
+	_changed() { this._boundsCache = null; }
+
+	/** Ends the pending path, keeping it as a draw item with the current fill and line. */
+	_flush() {
+		if (this._cmds.length && (this._fill || this._line) && this._hasDrawing(this._cmds)) {
+			this._items.push(new GraphicsItem(this._cmds, this._fill, this._line));
+		}
+		if (this._cmds.length) this._lastCmds = this._cmds;
+		this._cmds = [];
+		this._changed();
+	}
+	_hasDrawing(cmds) { for (const c of cmds) if (c[0] !== 'M' && c[0] !== 'Z') return true; return false; }
+	_push(cmd) { this._cmds.push(cmd); this._changed(); }
+	_ensureLine() { if (!this._line) this._line = { width: 1, fill: solidStyle(0), caps: 'round', joints: 'round', miterLimit: 3, scaleMode: 'normal' }; }
+
+	/* --- AS3 drawing API --- */
+
+	beginFill(color = 0, alpha = 1) {
+		this._flush();
+		this._fill = solidStyle(color, alpha);
+		this._push(['M', this._penX, this._penY]);
+	}
+	beginGradientFill(type, colors, alphas, ratios, matrix = null, spreadMethod = 'pad', interpolationMethod = 'rgb', focalPointRatio = 0) {
+		this._flush();
+		this._fill = gradientStyle(type, colors, alphas, ratios, matrix, spreadMethod, interpolationMethod, focalPointRatio);
+		this._push(['M', this._penX, this._penY]);
+	}
+	beginBitmapFill(bitmapData, matrix = null, repeat = true, smooth = false) {
+		this._flush();
+		this._fill = { type: 'bitmap', source: bitmapData, matrix: matrix ? matrix.clone() : null, repeat, smooth };
+		this._push(['M', this._penX, this._penY]);
+	}
+	endFill() {
+		this._flush();
+		this._fill = null;
+	}
+	lineStyle(thickness, color = 0, alpha = 1, pixelHinting = false, scaleMode = 'normal', caps = null, joints = null, miterLimit = 3) {
+		this._flush();
+		if (thickness === undefined || thickness === null || isNaN(thickness)) { this._line = null; return; }
+		if (thickness < 0) throw new ArgumentError('thickness cannot be a negative Number');
+		// The original Flanvas signature was (thickness, color, alpha, scaleMode, caps, joints, miterLimit).
+		if (typeof scaleMode === 'string' && (scaleMode in { butt: 1, round: 1, square: 1 })) { miterLimit = joints || 3; joints = caps; caps = scaleMode; scaleMode = 'normal'; }
+		this._line = {
+			width: +thickness, fill: solidStyle(color, alpha), caps: caps || 'round', joints: joints || 'round',
+			miterLimit: +miterLimit || 3, scaleMode: scaleMode || 'normal'
+		};
+		this._push(['M', this._penX, this._penY]);
+	}
+	lineGradientStyle(type, colors, alphas, ratios, matrix = null, spreadMethod = 'pad', interpolationMethod = 'rgb', focalPointRatio = 0) {
+		this._ensureLine();
+		this._flush();
+		this._line = Object.assign({}, this._line, { fill: gradientStyle(type, colors, alphas, ratios, matrix, spreadMethod, interpolationMethod, focalPointRatio) });
+	}
+	lineBitmapStyle(bitmapData, matrix = null, repeat = true, smooth = false) {
+		this._ensureLine();
+		this._flush();
+		this._line = Object.assign({}, this._line, { fill: { type: 'bitmap', source: bitmapData, matrix: matrix ? matrix.clone() : null, repeat, smooth } });
+	}
+	moveTo(x, y) {
+		if (isNaN(x) || isNaN(y)) throw new ArgumentError('moveTo requires numeric x and y');
+		this._push(['M', +x, +y]); this._penX = +x; this._penY = +y;
+	}
+	lineTo(x, y) {
+		if (isNaN(x) || isNaN(y)) throw new ArgumentError('lineTo requires numeric x and y');
+		if (!this._cmds.length) this._push(['M', this._penX, this._penY]);
+		this._push(['L', +x, +y]); this._penX = +x; this._penY = +y;
+	}
+	curveTo(controlX, controlY, anchorX, anchorY) {
+		if (!this._cmds.length) this._push(['M', this._penX, this._penY]);
+		this._push(['Q', +controlX, +controlY, +anchorX, +anchorY]); this._penX = +anchorX; this._penY = +anchorY;
+	}
+	cubicCurveTo(c1x, c1y, c2x, c2y, x, y) {
+		if (!this._cmds.length) this._push(['M', this._penX, this._penY]);
+		this._push(['C', +c1x, +c1y, +c2x, +c2y, +x, +y]); this._penX = +x; this._penY = +y;
+	}
+	drawRect(x, y, width, height) {
+		if ([x, y, width, height].some(isNaN)) throw new ArgumentError('drawRect requires numeric arguments');
+		this._push(['M', +x, +y]);
+		this._push(['L', +x + +width, +y]);
+		this._push(['L', +x + +width, +y + +height]);
+		this._push(['L', +x, +y + +height]);
+		this._push(['Z']);
+		this._penX = +x; this._penY = +y;
+	}
+	drawRoundRect(x, y, width, height, ellipseWidth, ellipseHeight) {
+		const rx = Math.min(Math.abs(width) / 2, (ellipseWidth || 0) / 2);
+		const ry = Math.min(Math.abs(height) / 2, (ellipseHeight === undefined || isNaN(ellipseHeight) ? ellipseWidth || 0 : ellipseHeight) / 2);
+		this._push(['M', +x + rx, +y]);
+		this._push(['RR', +x, +y, +width, +height, rx, ry]);
+		this._penX = +x; this._penY = +y;
+	}
+	drawCircle(x, y, radius) {
+		if ([x, y, radius].some(isNaN)) throw new ArgumentError('drawCircle requires numeric arguments');
+		this._push(['M', +x + +radius, +y]);
+		this._push(['A', +x, +y, Math.abs(radius), 0, Math.PI * 2, false]);
+		this._push(['Z']);
+		this._penX = +x; this._penY = +y;
+	}
+	drawEllipse(x, y, width, height) {
+		if ([x, y, width, height].some(isNaN)) throw new ArgumentError('drawEllipse requires numeric arguments');
+		const rx = Math.abs(width) / 2, ry = Math.abs(height) / 2;
+		this._push(['M', +x + width, +y + ry]);
+		this._push(['E', +x + width / 2, +y + height / 2, rx, ry]);
+		this._push(['Z']);
+		this._penX = +x; this._penY = +y;
+	}
+	drawPath(commands, data, winding = 'evenOdd') {
+		let i = 0;
+		for (const cmd of commands) {
+			switch (cmd) {
+				case 1: case 4: if (cmd === 4) i += 2; this.moveTo(data[i++], data[i++]); break;
+				case 2: case 5: if (cmd === 5) i += 2; this.lineTo(data[i++], data[i++]); break;
+				case 3: this.curveTo(data[i++], data[i++], data[i++], data[i++]); break;
+				case 6: this.cubicCurveTo(data[i++], data[i++], data[i++], data[i++], data[i++], data[i++]); break;
+			}
+		}
+	}
+	copyFrom(g) {
+		this.clear();
+		this._items = g._items.slice();
+		this._cmds = g._cmds.slice();
+		this._fill = g._fill; this._line = g._line;
+		this._explicitBounds = g._explicitBounds;
+	}
+
+	/* --- canvas-style API kept from the original Flanvas --- */
+
+	fillStyle(val) {
+		if (val === undefined || val === null) val = 0;
+		this._flush();
+		this._fill = solidStyle(val, 1, true);
+		return val;
+	}
+	strokeStyle(val) {
+		if (val === undefined) return val;
+		this._ensureLine();
+		this._line = Object.assign({}, this._line, { fill: solidStyle(val, 1, true) });
+		return val;
+	}
+	lineWidth(val = 1) { this._ensureLine(); this._line = Object.assign({}, this._line, { width: +val }); }
+	lineCap(val) { this._ensureLine(); this._line = Object.assign({}, this._line, { caps: val }); }
+	lineJoin(val) { this._ensureLine(); this._line = Object.assign({}, this._line, { joints: val }); }
+	miterLimit(val) { this._ensureLine(); this._line = Object.assign({}, this._line, { miterLimit: +val }); }
+	beginPath() { this._flush(); }
+	closePath() { if (this._cmds.length) this._push(['Z']); }
+	/** Fills the current path with the current fill style (canvas-style). */
+	fill() {
+		const cmds = this._cmds.length ? this._cmds : this._lastCmds;
+		if (cmds && this._fill && this._hasDrawing(cmds)) this._items.push(new GraphicsItem(cmds, this._fill, null));
+		this._lastCmds = cmds; this._cmds = []; this._changed();
+	}
+	/** Strokes the current path with the current line style (canvas-style). */
+	stroke() {
+		this._ensureLine();
+		const cmds = this._cmds.length ? this._cmds : this._lastCmds;
+		if (cmds && this._hasDrawing(cmds)) this._items.push(new GraphicsItem(cmds, null, this._line));
+		this._lastCmds = cmds; this._cmds = []; this._changed();
+	}
+	arc(x, y, radius, startAngle = 0, endAngle = Math.PI * 2, anticlockwise = false) {
+		this._push(['A', +x, +y, +radius, +startAngle, +endAngle, !!anticlockwise]);
+		this._penX = x + Math.cos(endAngle) * radius; this._penY = y + Math.sin(endAngle) * radius;
+	}
+	bezierCurveTo(c1x, c1y, c2x, c2y, x, y) { this.cubicCurveTo(c1x, c1y, c2x, c2y, x, y); }
+	quadraticCurveTo(cx, cy, x, y) { this.curveTo(cx, cy, x, y); }
+	strokeRect(x, y, x2, y2) { this.beginPath(); this.drawRect(x, y, x2 - x, y2 - y); this.stroke(); }
+	fillRect(x, y, w, h) { this.beginPath(); this.drawRect(x, y, w, h); this.fill(); }
+
+	/* --- used by the SWF converter --- */
+
+	/** Adds a ready-made item described by SVG path data. Items can be shared between instances. */
+	_addItems(items, bounds) {
+		this._flush();
+		for (const it of items) this._items.push(it);
+		if (bounds) this._explicitBounds = bounds;
+		this._changed();
+	}
+
+	/* --- rendering --- */
+
+	_allItems() {
+		if (this._cmds.length && (this._fill || this._line) && this._hasDrawing(this._cmds)) {
+			const pending = this._pendingItem;
+			if (pending && pending.cmds === this._cmds && pending.fill === this._fill && pending.line === this._line && pending._len === this._cmds.length) {
+				return this._items.concat([pending]);
+			}
+			const it = new GraphicsItem(this._cmds, this._fill, this._line);
+			it._len = this._cmds.length;
+			this._pendingItem = it;
+			return this._items.concat([it]);
+		}
+		return this._items;
+	}
+
+	_getBounds() {
+		if (this._explicitBounds) return this._explicitBounds;
+		if (!this._boundsCache) {
+			const b = new Bounds();
+			for (const it of this._allItems()) b.addRect(it.bounds);
+			this._boundsCache = b;
+		}
+		return this._boundsCache;
+	}
+
+	get isEmpty() { return !this._items.length && !(this._cmds.length && (this._fill || this._line)); }
+
+	_render(ctx, m, ct, scale) {
+		const items = this._allItems();
+		for (const it of items) {
+			if (it.fill) paintFill(ctx, it, it.fill, ct, m);
+			if (it.line) paintLine(ctx, it, it.line, ct, m, scale);
+		}
+	}
+
+	_hitTest(x, y) {
+		const items = this._allItems();
+		if (!items.length) return false;
+		const b = this._getBounds();
+		if (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) return false;
+		const ctx = scratchContext();
+		for (const it of items) {
+			if (it.fill && ctx.isPointInPath(it.path, x, y, it.rule)) return true;
+			if (it.line) {
+				ctx.lineWidth = Math.max(it.line.width, 1);
+				ctx.lineCap = it.line.caps; ctx.lineJoin = it.line.joints;
+				if (ctx.isPointInStroke(it.path, x, y)) return true;
+			}
+		}
+		return false;
+	}
+
+	/** Adds this graphics' fill areas to a clipping path in stage space. */
+	_addClip(path, m) {
+		const dm = new DOMMatrix([m.a, m.b, m.c, m.d, m.tx, m.ty]);
+		for (const it of this._allItems()) if (it.fill) path.addPath(it.path, dm);
+	}
+}
+
+function bitmapSourceOf(src) {
+	if (!src) return null;
+	if (src instanceof BitmapData) return src._canvas;
+	return src;
+}
+
+/** Builds a canvas paint (color, gradient or pattern) for a style. Gradients are built in gradient space. */
+function makePaint(ctx, style, ct) {
+	switch (style.type) {
+		case 'solid':
+			return ct.css(style.r, style.g, style.b, style.a);
+		case 'linear':
+		case 'radial': {
+			// Canvas gradients only pad, so reflect/repeat widen the gradient to hold many
+			// periods (each still exactly one gradient square wide).
+			const n = style.spread === 'pad' ? 0 : SPREAD_PERIODS;
+			const g = style.type === 'linear'
+				? ctx.createLinearGradient(-HALF_GRADIENT * (2 * n + 1), 0, HALF_GRADIENT * (2 * n + 1), 0)
+				: ctx.createRadialGradient(style.focal * HALF_GRADIENT, 0, 0, 0, 0, HALF_GRADIENT * (n + 1));
+			addGradientStops(g, style, ct);
+			return g;
+		}
+		case 'bitmap': {
+			const src = bitmapSourceOf(style.source);
+			if (!src || !src.width) return 'rgba(0,0,0,0)';
+			const p = ctx.createPattern(src, style.repeat ? 'repeat' : 'no-repeat');
+			if (style.matrix && p.setTransform) p.setTransform(style.matrix.toDOMMatrix());
+			return p;
+		}
+	}
+	return 'rgba(0,0,0,0)';
+}
+
+const SPREAD_PERIODS = 16;
+
+function addGradientStops(g, style, ct) {
+	let stops = style.stops;
+	// Flash samples the gradient into a 256 entry table: when several stops share ratio 0
+	// the last of them wins, and when several share ratio 255 the first wins.
+	while (stops.length > 1 && stops[0][0] <= 0 && stops[1][0] <= 0) stops = stops.slice(1);
+	while (stops.length > 1 && stops[stops.length - 1][0] >= 1 && stops[stops.length - 2][0] >= 1) stops = stops.slice(0, -1);
+	if (style.interp === 'linearRGB') stops = linearRGBStops(stops);
+	if (style.spread !== 'pad') stops = expandSpread(stops, style.spread, style.type === 'radial');
+	let last = -1;
+	for (const s of stops) {
+		// canvas needs non-decreasing offsets
+		const off = Math.max(last, clamp(s[0], 0, 1));
+		last = off;
+		g.addColorStop(off, ct.css(s[1], s[2], s[3], s[4]));
+	}
+}
+
+/** Lays out the stops for reflect/repeat over the widened gradient (see makePaint). */
+function expandSpread(stops, spread, radial) {
+	const n = SPREAD_PERIODS, out = [];
+	// linear: periods -n..n across 2n+1 widths; radial: periods 0..n across n+1 radii
+	const first = radial ? 0 : -n, count = radial ? n + 1 : 2 * n + 1;
+	for (let k = first; k < first + count; ++k) {
+		const flip = spread === 'reflect' && (k & 1);
+		const seq = flip ? stops.slice().reverse().map(s => [1 - s[0]].concat(s.slice(1))) : stops;
+		for (const s of seq) out.push([(k - first + s[0]) / count].concat(s.slice(1)));
+	}
+	return out;
+}
+
+/** Approximates linearRGB interpolation by adding intermediate stops computed in linear light. */
+function linearRGBStops(stops) {
+	const toLin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+	const toSrgb = (c) => 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+	const out = [];
+	for (let i = 0; i < stops.length; ++i) {
+		const a = stops[i], b = stops[i + 1];
+		out.push(a);
+		if (!b || b[0] <= a[0]) continue;
+		for (let k = 1; k < 8; ++k) {
+			const t = k / 8, mix = (j) => toSrgb(toLin(a[j]) * (1 - t) + toLin(b[j]) * t);
+			out.push([a[0] + (b[0] - a[0]) * t, mix(1), mix(2), mix(3), a[4] + (b[4] - a[4]) * t]);
+		}
+	}
+	return out;
+}
+
+function paintFill(ctx, item, style, ct, m) {
+	if ((style.type === 'linear' || style.type === 'radial') && style.matrix) {
+		const gm = style.matrix;
+		const det = gm.a * gm.d - gm.b * gm.c;
+		if (Math.abs(det) < 1e-12) {
+			const s = style.stops[style.stops.length - 1];
+			ctx.fillStyle = ct.css(s[1], s[2], s[3], s[4]);
+			ctx.fill(item.path, item.rule);
+			return;
+		}
+		// Draw the path in gradient space so the gradient can use any affine matrix.
+		if (!item._gradPath || item._gradMatrix !== gm) {
+			const inv = gm.clone().invert();
+			const p = new Path2D();
+			p.addPath(item.path, inv.toDOMMatrix());
+			item._gradPath = p; item._gradMatrix = gm;
+		}
+		ctx.save();
+		ctx.transform(gm.a, gm.b, gm.c, gm.d, gm.tx, gm.ty);
+		ctx.fillStyle = makePaint(ctx, style, ct);
+		ctx.fill(item._gradPath, item.rule);
+		ctx.restore();
+		return;
+	}
+	ctx.fillStyle = makePaint(ctx, style, ct);
+	ctx.imageSmoothingEnabled = style.type !== 'bitmap' || style.smooth !== false;
+	ctx.fill(item.path, item.rule);
+}
+
+function paintLine(ctx, item, line, ct, m, scale) {
+	let w = line.width;
+	// Non-scaling lines keep their width on screen; like Flash, nothing is thinner than one pixel.
+	if (line.scaleMode === 'none') w = w / scale;
+	else if (line.scaleMode === 'vertical') w = w * Math.hypot(m.c, m.d) / scale;
+	else if (line.scaleMode === 'horizontal') w = w * Math.hypot(m.a, m.b) / scale;
+	if (w * scale < 1) w = 1 / scale;
+	ctx.lineWidth = w;
+	ctx.lineCap = line.caps || 'round';
+	ctx.lineJoin = line.joints || 'round';
+	ctx.miterLimit = line.miterLimit || 3;
+	const f = line.fill;
+	if (f.type === 'linear' || f.type === 'radial') {
+		// approximate: build the gradient along the transformed gradient axis
+		const gm = f.matrix;
+		let g;
+		if (f.type === 'linear') {
+			g = ctx.createLinearGradient(gm.a * -HALF_GRADIENT + gm.tx, gm.b * -HALF_GRADIENT + gm.ty, gm.a * HALF_GRADIENT + gm.tx, gm.b * HALF_GRADIENT + gm.ty);
+		} else {
+			const r = HALF_GRADIENT * Math.sqrt(Math.abs(gm.a * gm.d - gm.b * gm.c));
+			g = ctx.createRadialGradient(gm.tx, gm.ty, 0, gm.tx, gm.ty, r);
+		}
+		addGradientStops(g, f.spread === 'pad' ? f : Object.assign({}, f, { spread: 'pad' }), ct); // spread is not applied to strokes
+		ctx.strokeStyle = g;
+	} else {
+		ctx.strokeStyle = makePaint(ctx, f, ct);
+	}
+	ctx.stroke(item.path);
+}
+
+/* ------------------------------------------------------------------ */
+/* display list                                                        */
+/* ------------------------------------------------------------------ */
+
+let instanceCount = 0;
+
+class DisplayObject extends EventDispatcher {
+	constructor() {
+		super();
+		this._x = 0; this._y = 0;
+		this._scaleX = 1; this._scaleY = 1;
+		this._rotation = 0;               // degrees
+		this._skewX = 0; this._skewY = 0;  // radians, rotation is folded in when composing
+		this._matrix = new Matrix();
+		this._matrixDirty = false;
+		this._alpha = 1;
+		this._colorTransform = new ColorTransform();
+		this._visible = true;
+		this._name = 'instance' + (++instanceCount);
+		this._parent = null;
+		this._stage = null;
+		this._filters = [];
+		this._mask = null;
+		this._maskOwner = null;
+		this.blendMode = 'normal';
+		this.cacheAsBitmap = false;
+		this.opaqueBackground = null;
+		this.scrollRect = null;
+		this._depth = undefined;     // timeline depth (SWF)
+		this._clipDepth = 0;         // timeline mask depth (SWF)
+		this._show_bounding_box = false;
+		this._show_origin = false;
+		this._transform = new Transform(this);
+	}
+
+	/* --- transform properties --- */
+
+	get x() { return this._x; }
+	set x(v) { this._x = +v || 0; this._matrixDirty = true; }
+	get y() { return this._y; }
+	set y(v) { this._y = +v || 0; this._matrixDirty = true; }
+	get scaleX() { return this._scaleX; }
+	set scaleX(v) { if (isNaN(v)) throw new ArgumentError('scaleX must be a Number'); this._scaleX = +v; this._matrixDirty = true; }
+	get scaleY() { return this._scaleY; }
+	set scaleY(v) { if (isNaN(v)) throw new ArgumentError('scaleY must be a Number'); this._scaleY = +v; this._matrixDirty = true; }
+	get rotation() { return this._rotation; }
+	set rotation(v) {
+		v = +v || 0;
+		v = ((v + 180) % 360 + 360) % 360 - 180; // AS3 keeps rotation in -180..180
+		const delta = (v - this._rotation) * DEG;
+		this._skewX += delta; this._skewY += delta;
+		this._rotation = v;
+		this._matrixDirty = true;
+	}
+	get alpha() { return this._alpha; }
+	set alpha(v) { if (isNaN(v)) throw new ArgumentError('alpha must be a Number'); this._alpha = +v; }
+	get visible() { return this._visible; }
+	set visible(v) { this._visible = !!v; }
+	get name() { return this._name; }
+	set name(v) {
+		const p = this._parent;
+		if (p && p[this._name] === this) delete p[this._name];
+		this._name = String(v);
+		if (p) exposeChildName(p, this);
+	}
+	get parent() { return this._parent; }
+	set parent(v) { this._parent = v; } // kept for old code; prefer addChild/removeChild
+	get stage() { return this._stage; }
+	get root() {
+		if (this._stage === this) return this;
+		let o = this;
+		while (o._parent && !(o._parent instanceof Stage)) o = o._parent;
+		return o._parent ? o : (this._stage ? this._stage : o);
+	}
+	get transform() { return this._transform; }
+	set transform(t) {
+		if (t && t._displayObject && t._displayObject !== this) {
+			this._setMatrix(t.matrix);
+			this._colorTransform = t.colorTransform;
+		}
+	}
+	get filters() { return this._filters.slice(); }
+	set filters(arr) { this._filters = arr ? arr.slice() : []; }
+	get mask() { return this._mask; }
+	set mask(obj) {
+		if (this._mask) this._mask._maskOwner = null;
+		this._mask = obj || null;
+		if (obj) obj._maskOwner = this;
+	}
+	get drawBoundingBox() { return this._show_bounding_box; }
+	set drawBoundingBox(b) { this._show_bounding_box = !!b; }
+	get drawOrigin() { return this._show_origin; }
+	set drawOrigin(b) { this._show_origin = !!b; }
+
+	_boundsInParent() { const b = new Bounds(); b.addRect(this._getLocalBounds(), this._getMatrix()); return b.toRectangle(); }
+	get width() { return this._boundsInParent().width; }
+	set width(v) {
+		const w = this._getLocalBounds().toRectangle().width;
+		if (w) { this.scaleX = v / w; } else if (+v === 0) { this.scaleX = 0; }
+	}
+	get height() { return this._boundsInParent().height; }
+	set height(v) {
+		const h = this._getLocalBounds().toRectangle().height;
+		if (h) { this.scaleY = v / h; } else if (+v === 0) { this.scaleY = 0; }
+	}
+
+	get mouseX() { const s = this._stage || globalStage; return this.globalToLocal(new Point(s._mouseX, s._mouseY)).x; }
+	get mouseY() { const s = this._stage || globalStage; return this.globalToLocal(new Point(s._mouseX, s._mouseY)).y; }
+
+	/* legacy getters from the original API */
+	get absX() { return this.localToGlobal(new Point(0, 0)).x; }
+	get absY() { return this.localToGlobal(new Point(0, 0)).y; }
+	get absAlpha() { let a = 1; for (let o = this; o; o = o._parent) a *= o._alpha; return a; }
+	get absRotation() { let r = 0; for (let o = this; o; o = o._parent) r += o._rotation; return r; }
+	get absScaleX() { let s = 1; for (let o = this; o; o = o._parent) s *= o._scaleX; return s; }
+	get absScaleY() { let s = 1; for (let o = this; o; o = o._parent) s *= o._scaleY; return s; }
+	invalidate() {}
+
+	_getMatrix() {
+		if (this._matrixDirty) {
+			const m = this._matrix;
+			m.a = this._scaleX * Math.cos(this._skewY);
+			m.b = this._scaleX * Math.sin(this._skewY);
+			m.c = -this._scaleY * Math.sin(this._skewX);
+			m.d = this._scaleY * Math.cos(this._skewX);
+			m.tx = this._x; m.ty = this._y;
+			this._matrixDirty = false;
+		}
+		return this._matrix;
+	}
+
+	_setMatrix(m) {
+		this._matrix.copyFrom(m);
+		this._matrixDirty = false;
+		this._x = m.tx; this._y = m.ty;
+		this._skewY = Math.atan2(m.b, m.a);
+		this._skewX = Math.atan2(-m.c, m.d);
+		this._scaleX = Math.sqrt(m.a * m.a + m.b * m.b);
+		this._scaleY = Math.sqrt(m.c * m.c + m.d * m.d);
+		// keep a negative determinant on the y axis, like Flash
+		if (m.a * m.d - m.b * m.c < 0) {
+			this._scaleY = -this._scaleY;
+			this._skewX = Math.atan2(m.c, -m.d);
+		}
+		this._rotation = this._skewY / DEG;
+	}
+
+	_getLocalColorTransform() {
+		if (this._alpha === 1) return this._colorTransform;
+		const ct = this._colorTransform.clone();
+		ct.alphaMultiplier *= this._alpha;
+		return ct;
+	}
+
+	_getConcatenatedMatrix() {
+		const m = this._getMatrix().clone();
+		for (let p = this._parent; p; p = p._parent) m.concat(p._getMatrix());
+		return m;
+	}
+
+	localToGlobal(point) {
+		if (!point) throw new ArgumentError('A Point is required');
+		return this._getConcatenatedMatrix().transformPoint(point);
+	}
+	globalToLocal(point) {
+		if (!point) throw new ArgumentError('A Point is required');
+		return this._getConcatenatedMatrix().invert().transformPoint(point);
+	}
+
+	/** Bounds of this object's content in its own coordinate space. */
+	_getLocalBounds() { return new Bounds(); }
+
+	getBounds(targetCoordinateSpace) {
+		const target = targetCoordinateSpace || this;
+		let m;
+		if (target === this) m = null;
+		else if (target === this._parent) m = this._getMatrix();
+		else m = this._getConcatenatedMatrix().concat(target._getConcatenatedMatrix().invert());
+		const b = new Bounds();
+		b.addRect(this._getLocalBounds(), m);
+		return b.toRectangle();
+	}
+	getRect(target) { return this.getBounds(target); }
+
+	hitTestPoint(x, y, shapeFlag = false) {
+		if (!shapeFlag) {
+			const stageObj = this._stage || this.root;
+			return this.getBounds(stageObj).contains(x, y);
+		}
+		return this._hitTestGlobal(x, y);
+	}
+	hitTestObject(obj) {
+		const s = this._stage || this.root;
+		return this.getBounds(s).intersects(obj.getBounds(s));
+	}
+	_hitTestGlobal(x, y) {
+		const p = this._getConcatenatedMatrix().invert().transformPoint(new Point(x, y));
+		return this._hitTestLocal(p.x, p.y);
+	}
+	_hitTestLocal(x, y) { return false; }
+
+	/* --- rendering --- */
+
+	_render(ctx, pm, pct, base) {
+		if (!this._visible || (this._maskOwner && !this._renderingMask) || this._clipDepth) return;
+		const m = this._getMatrix().clone().concat(pm);
+		const ct = pct.clone().concat(this._getLocalColorTransform());
+		if (ct.alphaMultiplier <= 0 && ct.alphaOffset <= 0) return;
+
+		const needsState = this._filters.length || this._mask || this.blendMode !== 'normal' || this.scrollRect;
+		if (needsState) {
+			ctx.save();
+			const comp = BLEND_TO_COMPOSITE[this.blendMode];
+			if (comp) ctx.globalCompositeOperation = comp;
+			if (this._mask) clipTo(ctx, this._mask, base);
+			if (this.scrollRect) {
+				const r = this.scrollRect;
+				const local = new Matrix(1, 0, 0, 1, -r.x, -r.y).concat(m);
+				m.copyFrom(local);
+				const clip = new Path2D();
+				clip.rect(r.x, r.y, r.width, r.height);
+				const p = new Path2D();
+				p.addPath(clip, local.toDOMMatrix());
+				ctx.setTransform(base.a, base.b, base.c, base.d, base.tx, base.ty);
+				ctx.clip(p);
+			}
+		}
+
+		if (this._filters.length) this._renderFiltered(ctx, m, ct, base);
+		else this._renderBody(ctx, m, ct, base);
+
+		if (needsState) ctx.restore();
+		if (this._show_bounding_box || this._show_origin) this._renderDebug(ctx, m, base);
+	}
+	_renderBody(ctx, m, ct, base) {
+		const full = m.clone().concat(base);
+		ctx.setTransform(full.a, full.b, full.c, full.d, full.tx, full.ty);
+		if (this.opaqueBackground !== null && this.opaqueBackground !== undefined) {
+			const b = this._getLocalBounds();
+			if (!b.empty) { ctx.fillStyle = rgba(this.opaqueBackground); ctx.fillRect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY); }
+		}
+		this._renderSelf(ctx, ct, full, Math.sqrt(Math.abs(full.a * full.d - full.b * full.c)) || 1);
+		this._renderChildren(ctx, m, ct, base);
+	}
+	/** Renders into an offscreen layer (in device pixels), runs the filters on it, then draws it. */
+	_renderFiltered(ctx, m, ct, base) {
+		const scale = Math.sqrt(Math.abs(base.a * base.d - base.b * base.c)) || 1;
+		let margin = 0;
+		for (const f of this._filters) margin += f._margin ? f._margin(scale) : 0;
+		margin = Math.ceil(margin);
+		const b = new Bounds();
+		b.addRect(this._getLocalBounds(), m.clone().concat(base));
+		if (b.empty) return;
+		const cw = ctx.canvas.width, ch = ctx.canvas.height;
+		const x0 = Math.max(Math.floor(b.minX) - margin, -margin), y0 = Math.max(Math.floor(b.minY) - margin, -margin);
+		const x1 = Math.min(Math.ceil(b.maxX) + margin, cw + margin), y1 = Math.min(Math.ceil(b.maxY) + margin, ch + margin);
+		const w = x1 - x0, h = y1 - y0;
+		if (w <= 0 || h <= 0) return;
+		if (w * h > 16e6) { this._renderBody(ctx, m, ct, base); return; } // too big for a layer: skip filters
+		let layer = layerCanvas(w, h);
+		this._renderBody(layer.getContext('2d'), m, ct, base.clone().concat(new Matrix(1, 0, 0, 1, -x0, -y0)));
+		for (const f of this._filters) if (f && f._filter) layer = f._filter(layer, scale);
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.drawImage(layer, x0, y0);
+	}
+	_renderSelf(ctx, ct, m, scale) {}
+	_renderChildren(ctx, m, ct, base) {}
+
+	_renderDebug(ctx, m, base) {
+		ctx.save();
+		ctx.setTransform(base.a, base.b, base.c, base.d, base.tx, base.ty);
+		ctx.lineWidth = 1;
+		ctx.shadowColor = 'rgba(0,0,0,0)';
+		if (this._show_bounding_box) {
+			const b = new Bounds();
+			b.addRect(this._getLocalBounds(), m);
+			if (!b.empty) { ctx.strokeStyle = 'rgb(255,0,0)'; ctx.strokeRect(b.minX + 0.5, b.minY + 0.5, b.maxX - b.minX, b.maxY - b.minY); }
+		}
+		if (this._show_origin) {
+			ctx.strokeStyle = 'rgb(0,0,0)';
+			ctx.beginPath();
+			ctx.moveTo(m.tx - 3, m.ty); ctx.lineTo(m.tx + 3, m.ty);
+			ctx.moveTo(m.tx, m.ty - 3); ctx.lineTo(m.tx, m.ty + 3);
+			ctx.stroke();
+		}
+		ctx.restore();
+	}
+
+	/** Adds the filled area of this object (and children) to a clip path in stage space. */
+	_addClip(path, m) {}
+
+	toString() { return '[object ' + this.constructor.name + ']'; }
+}
+
+function clipTo(ctx, maskObj, base) {
+	const path = new Path2D();
+	maskObj._addClip(path, maskObj._getConcatenatedMatrix());
+	ctx.setTransform(base.a, base.b, base.c, base.d, base.tx, base.ty);
+	ctx.clip(path, 'nonzero');
+}
+
+/** Named children are reachable as properties of their parent, like Flash timelines. */
+function exposeChildName(parent, child) {
+	const n = child._name;
+	if (!n || /^instance\d+$/.test(n)) return;
+	const existing = parent[n];
+	if (existing === undefined || existing instanceof DisplayObject) {
+		if (!(n in DisplayObjectContainer.prototype) && !(n in Object.getPrototypeOf(parent))) parent[n] = child;
+	}
+}
+
+class InteractiveObject extends DisplayObject {
+	constructor() {
+		super();
+		this.mouseEnabled = true;
+		this.doubleClickEnabled = false;
+		this.tabEnabled = false;
+		this.tabIndex = -1;
+		this.focusRect = null;
+		this.contextMenu = null;
+	}
+}
+
+class DisplayObjectContainer extends InteractiveObject {
+	constructor() {
+		super();
+		this._children = [];
+		this.mouseChildren = true;
+		this.tabChildren = true;
+	}
+
+	get numChildren() { return this._children.length; }
+
+	addChild(child) { return this.addChildAt(child, this._children.length); }
+
+	addChildAt(child, index) {
+		if (!(child instanceof DisplayObject)) throw new ArgumentError('child must be a DisplayObject');
+		if (child === this) throw new ArgumentError('An object cannot be added as a child of itself');
+		for (let p = this; p; p = p._parent) if (p === child) throw new ArgumentError('An object cannot be added as a child of one of its descendants');
+		if (index < 0 || index > this._children.length) throw new RangeError_('The supplied index is out of bounds');
+		if (child._parent) {
+			if (child._parent === this) {
+				const cur = this._children.indexOf(child);
+				this._children.splice(cur, 1);
+				if (index > this._children.length) index = this._children.length;
+				this._children.splice(index, 0, child);
+				return child;
+			}
+			child._parent.removeChild(child);
+		}
+		this._children.splice(index, 0, child);
+		child._parent = this;
+		exposeChildName(this, child);
+		child.dispatchEvent(new FEvent(FEvent.ADDED, true));
+		if (this._stage) setStageRecursive(child, this._stage);
+		return child;
+	}
+
+	removeChild(child) {
+		const i = this._children.indexOf(child);
+		if (i < 0) throw new ArgumentError('The supplied DisplayObject must be a child of the caller');
+		return this.removeChildAt(i);
+	}
+
+	removeChildAt(index) {
+		const child = this._children[index];
+		if (!child) throw new RangeError_('The supplied index is out of bounds');
+		child.dispatchEvent(new FEvent(FEvent.REMOVED, true));
+		if (child._stage) setStageRecursive(child, null);
+		const i = this._children.indexOf(child);
+		if (i >= 0) this._children.splice(i, 1);
+		if (this[child._name] === child) delete this[child._name];
+		child._parent = null;
+		return child;
+	}
+
+	removeChildren(begin = 0, end = 0x7fffffff) {
+		end = Math.min(end, this._children.length - 1);
+		for (let i = end; i >= begin; --i) this.removeChildAt(i);
+	}
+
+	getChildAt(index) { return this._children[index] || null; }
+	getChildByName(name) { for (const c of this._children) if (c._name === name) return c; return null; }
+	getChildIndex(child) {
+		const i = this._children.indexOf(child);
+		if (i < 0) throw new ArgumentError('The supplied DisplayObject must be a child of the caller');
+		return i;
+	}
+	setChildIndex(child, index) {
+		const i = this.getChildIndex(child);
+		this._children.splice(i, 1);
+		this._children.splice(clamp(index, 0, this._children.length), 0, child);
+	}
+	swapChildren(a, b) { this.swapChildrenAt(this.getChildIndex(a), this.getChildIndex(b)); }
+	swapChildrenAt(i, j) { const t = this._children[i]; this._children[i] = this._children[j]; this._children[j] = t; }
+	contains(child) { for (let o = child; o; o = o._parent) if (o === this) return true; return false; }
+	getObjectsUnderPoint(point) {
+		const out = [];
+		const walk = (o) => {
+			if (!o._visible) return;
+			if (!(o instanceof DisplayObjectContainer) && o._hitTestGlobal(point.x, point.y)) out.push(o);
+			if (o._children) for (const c of o._children) walk(c);
+		};
+		walk(this);
+		return out;
+	}
+
+	_getLocalBounds() {
+		const b = this._getOwnBounds();
+		for (const c of this._children) {
+			if (!c._visible && !(c instanceof Stage)) continue;
+			b.addRect(c._getLocalBounds(), c._getMatrix());
+		}
+		return b;
+	}
+	_getOwnBounds() { return new Bounds(); }
+
+	_renderChildren(ctx, m, ct, base) {
+		const kids = this._children;
+		let clipStack = null;
+		for (let i = 0; i < kids.length; ++i) {
+			const c = kids[i];
+			// SWF timeline masks: a child with clipDepth masks the children up to that depth
+			while (clipStack && clipStack.length && (c._depth === undefined || c._depth > clipStack[clipStack.length - 1])) {
+				ctx.restore(); clipStack.pop();
+			}
+			if (c._clipDepth) {
+				if (!c._visible) continue;
+				(clipStack || (clipStack = [])).push(c._clipDepth);
+				ctx.save();
+				const path = new Path2D();
+				c._addClip(path, c._getMatrix().clone().concat(m));
+				ctx.setTransform(base.a, base.b, base.c, base.d, base.tx, base.ty);
+				ctx.clip(path, 'nonzero');
+				continue;
+			}
+			c._render(ctx, m, ct, base);
+		}
+		if (clipStack) while (clipStack.length) { ctx.restore(); clipStack.pop(); }
+	}
+
+	_addClip(path, m) {
+		this._addOwnClip(path, m);
+		for (const c of this._children) if (c._visible && !c._clipDepth) c._addClip(path, c._getMatrix().clone().concat(m));
+	}
+	_addOwnClip(path, m) {}
+
+	_hitTestLocal(x, y) {
+		if (this._hitOwn(x, y)) return true;
+		for (let i = this._children.length - 1; i >= 0; --i) {
+			const c = this._children[i];
+			if (!c._visible || c._clipDepth) continue;
+			const p = c._getMatrix().clone().invert().transformPoint(new Point(x, y));
+			if (c._hitTestLocal(p.x, p.y)) return true;
+		}
+		return false;
+	}
+	_hitOwn(x, y) { return false; }
+}
+
+function setStageRecursive(obj, stageObj) {
+	const was = obj._stage;
+	if (stageObj) {
+		obj._stage = stageObj;
+		if (!was) obj.dispatchEvent(new FEvent(FEvent.ADDED_TO_STAGE));
+	} else if (was) {
+		obj.dispatchEvent(new FEvent(FEvent.REMOVED_FROM_STAGE));
+		if (was._focus === obj) was._focus = null;
+	}
+	if (obj._children) for (const c of obj._children.slice()) setStageRecursive(c, stageObj);
+	if (!stageObj) obj._stage = null;
+}
+
+class Shape extends DisplayObject {
+	constructor() {
+		super();
+		this._graphics = new Graphics(this);
+	}
+	get graphics() { return this._graphics; }
+	_getLocalBounds() { const b = new Bounds(); b.addRect(this._graphics._getBounds()); return b; }
+	_renderSelf(ctx, ct, m, scale) { this._graphics._render(ctx, m, ct, scale); }
+	_hitTestLocal(x, y) { return this._graphics._hitTest(x, y); }
+	_addClip(path, m) { this._graphics._addClip(path, m); }
+}
+
+class Sprite extends DisplayObjectContainer {
+	constructor() {
+		super();
+		this._graphics = new Graphics(this);
+		this.buttonMode = false;
+		this.useHandCursor = true;
+		this.hitArea = null;
+		this._drag = null;
+	}
+	get graphics() { return this._graphics; }
+	_getOwnBounds() { const b = new Bounds(); b.addRect(this._graphics._getBounds()); return b; }
+	_renderSelf(ctx, ct, m, scale) { if (!this._graphics.isEmpty) this._graphics._render(ctx, m, ct, scale); }
+	_hitOwn(x, y) { return this._graphics._hitTest(x, y); }
+	_addOwnClip(path, m) { this._graphics._addClip(path, m); }
+
+	startDrag(lockCenter = false, bounds = null) {
+		const s = this._stage || globalStage;
+		if (!this._parent) return;
+		const pm = this._parent.globalToLocal(new Point(s._mouseX, s._mouseY));
+		this._drag = { dx: lockCenter ? 0 : this._x - pm.x, dy: lockCenter ? 0 : this._y - pm.y, bounds };
+		s._dragTarget = this;
+	}
+	stopDrag() {
+		const s = this._stage || globalStage;
+		this._drag = null;
+		if (s._dragTarget === this) s._dragTarget = null;
+	}
+	_updateDrag(s) {
+		if (!this._drag || !this._parent) return;
+		const pm = this._parent.globalToLocal(new Point(s._mouseX, s._mouseY));
+		let x = pm.x + this._drag.dx, y = pm.y + this._drag.dy;
+		const b = this._drag.bounds;
+		if (b) { x = clamp(x, b.x, b.x + b.width); y = clamp(y, b.y, b.y + b.height); }
+		this.x = x; this.y = y;
+	}
+}
+
+/* --- MovieClip with a frame timeline --- */
+
+let actionQueue = [];
+let drainingActions = false;
+let inFrameTick = false;
+
+function drainActions() {
+	if (drainingActions) return;
+	drainingActions = true;
+	try {
+		for (let guard = 0; actionQueue.length && guard < 10000; ++guard) {
+			const job = actionQueue.shift();
+			try { job(); } catch (e) { console.error(e); }
+		}
+	} finally {
+		drainingActions = false;
+	}
+}
+
+class FrameLabel {
+	constructor(name, frame) { this.name = name; this.frame = frame; }
+}
+
+class MovieClip extends Sprite {
+	/**
+	 * @param timeline optional {frames:[{ops, actions, label}], resolve(id) => DisplayObject}
+	 *   as produced by the SWF converter. Without one this is a single-frame clip.
+	 */
+	constructor(timeline) {
+		super();
+		this._timeline = timeline || null;
+		this._totalFrames = timeline ? Math.max(1, timeline.frames.length) : 1;
+		this._currentFrame = 0;
+		this._playing = true;
+		this._frameScripts = {};
+		this._state = new Map();      // depth -> placement record
+		this._instances = new Map();  // depth -> DisplayObject
+		this._labels = [];
+		if (timeline) {
+			timeline.frames.forEach((f, i) => { if (f.label) this._labels.push(new FrameLabel(f.label, i + 1)); });
+		}
+		this.enabled = true;
+		this.trackAsMenu = false;
+		this._gotoFrame(1, true);
+	}
+
+	get currentFrame() { return Math.max(1, this._currentFrame); }
+	get totalFrames() { return this._totalFrames; }
+	get framesLoaded() { return this._totalFrames; }
+	get isPlaying() { return this._playing; }
+	get currentLabels() { return this._labels.slice(); }
+	get currentLabel() {
+		let l = null;
+		for (const f of this._labels) if (f.frame <= this._currentFrame) l = f.name;
+		return l;
+	}
+	get currentFrameLabel() {
+		for (const f of this._labels) if (f.frame === this._currentFrame) return f.name;
+		return null;
+	}
+
+	play() { this._playing = true; }
+	stop() { this._playing = false; }
+	nextFrame() { this._playing = false; if (this._currentFrame < this._totalFrames) this._goto(this._currentFrame + 1); }
+	prevFrame() { this._playing = false; if (this._currentFrame > 1) this._goto(this._currentFrame - 1); }
+	gotoAndPlay(frame, scene) { this._playing = true; this._goto(this._resolveFrame(frame)); }
+	gotoAndStop(frame, scene) { this._playing = false; this._goto(this._resolveFrame(frame)); }
+
+	/** AS3 addFrameScript(frameIndex0, fn, frameIndex0, fn, ...) */
+	addFrameScript() {
+		for (let i = 0; i + 1 < arguments.length; i += 2) this._frameScripts[arguments[i] + 1] = arguments[i + 1];
+	}
+
+	_resolveFrame(frame) {
+		if (typeof frame === 'string' && isNaN(frame)) {
+			for (const f of this._labels) if (f.name === frame) return f.frame;
+			throw new ArgumentError('Frame label ' + frame + ' not found');
+		}
+		return clamp(Math.floor(+frame), 1, this._totalFrames);
+	}
+
+	_goto(frame) {
+		if (frame === this._currentFrame) return;
+		this._gotoFrame(frame, false);
+		if (!inFrameTick) drainActions();
+	}
+
+	/** Called once per frame by the stage. */
+	_advance() {
+		if (!this._playing || this._totalFrames <= 1) return;
+		const next = this._currentFrame >= this._totalFrames ? 1 : this._currentFrame + 1;
+		this._gotoFrame(next, false);
+	}
+
+	_gotoFrame(frame, initial) {
+		const tl = this._timeline;
+		if (tl) {
+			if (frame < this._currentFrame || initial) {
+				// Rebuild placement state from frame 1, then keep instances that are unchanged.
+				const state = new Map();
+				for (let f = 1; f <= frame; ++f) applyOps(state, tl.frames[f - 1], f);
+				this._state = state;
+				this._syncAll();
+			} else {
+				const dirty = new Set();
+				for (let f = this._currentFrame + 1; f <= frame; ++f) applyOps(this._state, tl.frames[f - 1], f, dirty);
+				this._sync(dirty);
+			}
+		}
+		this._currentFrame = frame;
+		const fr = tl && tl.frames[frame - 1];
+		const self = this;
+		if (fr && fr.actions && fr.actions.length && tl.runActions) actionQueue.push(() => tl.runActions(self, fr.actions));
+		if (fr && fr.sounds && fr.sounds.length && tl.playSounds) tl.playSounds(this, fr.sounds);
+		if (this._frameScripts[frame]) actionQueue.push(() => self._frameScripts[frame].call(self));
+	}
+
+	_syncAll() {
+		const all = new Set([...this._state.keys(), ...this._instances.keys()]);
+		this._sync(all, true);
+	}
+
+	_sync(depths, full) {
+		for (const depth of depths) {
+			const rec = this._state.get(depth);
+			let inst = this._instances.get(depth);
+			if (inst && (!rec || inst._charId !== rec.id || inst._placeFrame !== rec.placeFrame)) {
+				if (inst._parent === this) this.removeChild(inst);
+				this._instances.delete(depth);
+				inst = null;
+			}
+			if (!rec) continue;
+			if (!inst) {
+				inst = this._timeline.resolve(rec.id);
+				if (!inst) continue;
+				inst._charId = rec.id;
+				inst._placeFrame = rec.placeFrame;
+				inst._depth = depth;
+				this._instances.set(depth, inst);
+				this._applyRecord(inst, rec);
+				this._insertAtDepth(inst, depth);
+			} else if (full || rec.dirty) {
+				this._applyRecord(inst, rec);
+			}
+			rec.dirty = false;
+		}
+	}
+
+	_applyRecord(inst, rec) {
+		if (rec.matrix) inst._setMatrix(rec.matrix);
+		if (rec.cxform) inst._colorTransform = rec.cxform.clone();
+		if (rec.ratio !== undefined && 'ratio' in inst) inst.ratio = rec.ratio;
+		if (rec.name !== undefined && rec.name !== inst._name) inst.name = rec.name;
+		inst._clipDepth = rec.clipDepth || 0;
+		if (rec.filters) inst.filters = rec.filters;
+		if (rec.blend) inst.blendMode = rec.blend;
+		if (rec.visible !== undefined) inst.visible = rec.visible;
+	}
+
+	_insertAtDepth(inst, depth) {
+		let index = this._children.length;
+		for (let i = 0; i < this._children.length; ++i) {
+			const d = this._children[i]._depth;
+			if (d === undefined || d > depth) { index = i; break; }
+		}
+		this.addChildAt(inst, index);
+	}
+}
+
+/** Applies one frame's placement ops to a depth -> record map. */
+function applyOps(state, frame, frameNo, dirty) {
+	if (!frame || !frame.ops) return;
+	for (const op of frame.ops) {
+		if (op.op === 'remove') { state.delete(op.depth); if (dirty) dirty.add(op.depth); continue; }
+		let rec = state.get(op.depth);
+		if (!op.move || !rec) {
+			if (op.id === undefined || op.id === null) continue;
+			rec = { id: op.id, placeFrame: frameNo };
+			state.set(op.depth, rec);
+		} else {
+			rec = Object.assign({}, rec);
+			state.set(op.depth, rec);
+			if (op.id !== undefined && op.id !== null && op.id !== rec.id) { rec.id = op.id; rec.placeFrame = frameNo; }
+		}
+		if (op.matrix) rec.matrix = op.matrix;
+		if (op.cxform) rec.cxform = op.cxform;
+		if (op.ratio !== undefined) rec.ratio = op.ratio;
+		if (op.name !== undefined) rec.name = op.name;
+		if (op.clipDepth !== undefined) rec.clipDepth = op.clipDepth;
+		if (op.filters) rec.filters = op.filters;
+		if (op.blend) rec.blend = op.blend;
+		if (op.visible !== undefined) rec.visible = op.visible;
+		rec.dirty = true;
+		if (dirty) dirty.add(op.depth);
+	}
+}
+
+/* --- buttons --- */
+
+class SimpleButton extends InteractiveObject {
+	constructor(upState = null, overState = null, downState = null, hitTestState = null) {
+		super();
+		this.upState = upState; this.overState = overState; this.downState = downState; this.hitTestState = hitTestState;
+		this.enabled = true;
+		this.useHandCursor = true;
+		this.trackAsMenu = false;
+		this._state = 'up';
+		this.addEventListener(FMouseEvent.ROLL_OVER, () => { this._state = this._pressed ? 'down' : 'over'; });
+		this.addEventListener(FMouseEvent.ROLL_OUT, () => { this._state = 'up'; });
+		this.addEventListener(FMouseEvent.MOUSE_DOWN, () => { this._pressed = true; this._state = 'down'; });
+		this.addEventListener(FMouseEvent.MOUSE_UP, () => { this._pressed = false; this._state = 'over'; });
+	}
+	get buttonMode() { return true; }
+	_current() { return this._state === 'down' ? (this.downState || this.upState) : this._state === 'over' ? (this.overState || this.upState) : this.upState; }
+	_getLocalBounds() {
+		const b = new Bounds();
+		const s = this._current();
+		if (s) b.addRect(s._getLocalBounds(), s._getMatrix());
+		return b;
+	}
+	_renderChildren(ctx, m, ct, base) {
+		const s = this._current();
+		if (s) {
+			s._stage = this._stage;
+			s._parent = this;
+			s._render(ctx, m, ct, base);
+		}
+	}
+	_hitTestLocal(x, y) {
+		const s = this.hitTestState || this.upState;
+		if (!s) return false;
+		const p = s._getMatrix().clone().invert().transformPoint(new Point(x, y));
+		return s._hitTestLocal(p.x, p.y);
+	}
+	_addClip(path, m) { const s = this._current(); if (s) s._addClip(path, s._getMatrix().clone().concat(m)); }
+}
+
+/* --- bitmaps --- */
+
+class BitmapData {
+	constructor(width, height, transparent = true, fillColor = 0xffffffff) {
+		if (width instanceof HTMLCanvasElement) { this._canvas = width; }
+		else {
+			this._canvas = createCanvas(width, height);
+			if (fillColor !== undefined && fillColor !== null) {
+				const a = transparent ? ((fillColor >>> 24) & 255) / 255 : 1;
+				if (a > 0) {
+					const ctx = this._canvas.getContext('2d');
+					ctx.fillStyle = cssColor((fillColor >> 16) & 255, (fillColor >> 8) & 255, fillColor & 255, a);
+					ctx.fillRect(0, 0, width, height);
+				}
+			}
+		}
+		this.transparent = transparent;
+	}
+	static fromImage(img) {
+		const bd = new BitmapData(img.naturalWidth || img.width, img.naturalHeight || img.height, true, 0);
+		bd._ctx.drawImage(img, 0, 0);
+		return bd;
+	}
+	get _ctx() { return this._canvas.getContext('2d', { willReadFrequently: true }); }
+	get canvas() { return this._canvas; }
+	get width() { return this._canvas.width; }
+	get height() { return this._canvas.height; }
+	get rect() { return new Rectangle(0, 0, this.width, this.height); }
+	getPixel32(x, y) {
+		const d = this._ctx.getImageData(x, y, 1, 1).data;
+		return ((d[3] << 24) | (d[0] << 16) | (d[1] << 8) | d[2]) >>> 0;
+	}
+	getPixel(x, y) { return this.getPixel32(x, y) & 0xffffff; }
+	setPixel32(x, y, c) {
+		const ctx = this._ctx, img = ctx.createImageData(1, 1);
+		img.data[0] = (c >> 16) & 255; img.data[1] = (c >> 8) & 255; img.data[2] = c & 255; img.data[3] = (c >>> 24) & 255;
+		ctx.putImageData(img, x, y);
+	}
+	setPixel(x, y, c) { this.setPixel32(x, y, (0xff000000 | c) >>> 0); }
+	fillRect(rect, color) {
+		const ctx = this._ctx;
+		ctx.clearRect(rect.x, rect.y, rect.width, rect.height);
+		ctx.fillStyle = cssColor((color >> 16) & 255, (color >> 8) & 255, color & 255, this.transparent ? ((color >>> 24) & 255) / 255 : 1);
+		ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+	}
+	copyPixels(source, sourceRect, destPoint) {
+		const src = bitmapSourceOf(source);
+		const ctx = this._ctx;
+		ctx.clearRect(destPoint.x, destPoint.y, sourceRect.width, sourceRect.height);
+		ctx.drawImage(src, sourceRect.x, sourceRect.y, sourceRect.width, sourceRect.height, destPoint.x, destPoint.y, sourceRect.width, sourceRect.height);
+	}
+	/** Draws a DisplayObject, BitmapData, canvas or image into this bitmap. */
+	draw(source, matrix = null, colorTransform = null) {
+		const ctx = this._ctx;
+		ctx.save();
+		if (source instanceof DisplayObject) {
+			const base = new Matrix();
+			const m = matrix ? matrix.clone() : new Matrix();
+			const ct = colorTransform || new ColorTransform();
+			// render the object as if it had an identity transform
+			const saved = source._matrix.clone(), dirty = source._matrixDirty;
+			source._matrix.identity(); source._matrixDirty = false;
+			try { source._render(ctx, m, ct, base); } finally { source._matrix.copyFrom(saved); source._matrixDirty = dirty; }
+		} else {
+			if (matrix) ctx.setTransform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.tx, matrix.ty);
+			ctx.drawImage(bitmapSourceOf(source), 0, 0);
+		}
+		ctx.restore();
+	}
+	clone() { const b = new BitmapData(this.width, this.height, this.transparent, 0); b._ctx.drawImage(this._canvas, 0, 0); return b; }
+	dispose() { this._canvas.width = this._canvas.height = 0; }
+}
+
+class Bitmap extends DisplayObject {
+	constructor(bitmapData = null, pixelSnapping = 'auto', smoothing = false) {
+		super();
+		this.bitmapData = bitmapData;
+		this.pixelSnapping = pixelSnapping;
+		this.smoothing = smoothing;
+	}
+	get _source() { return bitmapSourceOf(this.bitmapData); }
+	_getLocalBounds() {
+		const b = new Bounds();
+		const s = this._source;
+		if (s) { b.add(0, 0); b.add(s.naturalWidth || s.width, s.naturalHeight || s.height); }
+		return b;
+	}
+	_renderSelf(ctx, ct, m, scale) {
+		const s = this._source;
+		if (!s || !s.width) return;
+		ctx.imageSmoothingEnabled = !!this.smoothing || scale !== 1;
+		if (ct.tintsColor) {
+			ctx.drawImage(tintedSource(s, ct), 0, 0);
+		} else {
+			ctx.globalAlpha = clamp(ct.alphaMultiplier + ct.alphaOffset / 255, 0, 1);
+			ctx.drawImage(s, 0, 0);
+			ctx.globalAlpha = 1;
+		}
+	}
+	_hitTestLocal(x, y) { return this._getLocalBounds().toRectangle().contains(x, y); }
+	_addClip(path, m) {
+		const b = this._getLocalBounds();
+		if (b.empty) return;
+		const r = new Path2D();
+		r.rect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
+		path.addPath(r, m.toDOMMatrix());
+	}
+}
+
+/** Applies a full color transform to an image through an offscreen canvas. */
+function tintedSource(src, ct) {
+	const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height;
+	const c = createCanvas(w, h);
+	const ctx = c.getContext('2d', { willReadFrequently: true });
+	ctx.drawImage(src, 0, 0);
+	let img;
+	try { img = ctx.getImageData(0, 0, w, h); } catch (e) { return src; } // cross-origin images can't be tinted
+	const d = img.data;
+	for (let i = 0; i < d.length; i += 4) {
+		d[i] = d[i] * ct.redMultiplier + ct.redOffset;
+		d[i + 1] = d[i + 1] * ct.greenMultiplier + ct.greenOffset;
+		d[i + 2] = d[i + 2] * ct.blueMultiplier + ct.blueOffset;
+		d[i + 3] = d[i + 3] * ct.alphaMultiplier + ct.alphaOffset;
+	}
+	ctx.putImageData(img, 0, 0);
+	return c;
+}
+
+/* --- text --- */
+
+const TextFieldAutoSize = { NONE: 'none', LEFT: 'left', CENTER: 'center', RIGHT: 'right', START: 'left', END: 'right' };
+const TextFieldType = { DYNAMIC: 'dynamic', INPUT: 'input' };
+const TextFormatAlign = { LEFT: 'left', CENTER: 'center', RIGHT: 'right', JUSTIFY: 'justify', START: 'left', END: 'right' };
+
+class TextFormat {
+	constructor(font = null, size = null, color = null, bold = null, italic = null, underline = null, url = null, target = null,
+		align = null, leftMargin = null, rightMargin = null, indent = null, leading = null) {
+		Object.assign(this, { font, size, color, bold, italic, underline, url, target, align, leftMargin, rightMargin, indent, leading });
+		this.letterSpacing = null;
+	}
+}
+
+const GUTTER = 2;
+const FONT_ALIASES = { _sans: 'Arial, Helvetica, sans-serif', _serif: '"Times New Roman", Times, serif', _typewriter: '"Courier New", Courier, monospace' };
+
+class TextField extends InteractiveObject {
+	constructor() {
+		super();
+		this._text = '';
+		this._format = new TextFormat('Arial', 12, 0x000000, false, false, false, null, null, 'left', 0, 0, 0, 0);
+		this._autoSize = 'none';
+		this._width = 100; this._height = 100;
+		this.border = false; this.borderColor = 0x000000;
+		this.background = false; this.backgroundColor = 0xffffff;
+		this._wordWrap = false;
+		this.multiline = false;
+		this._type = 'dynamic';
+		this.selectable = true;
+		this.displayAsPassword = false;
+		this.maxChars = 0;
+		this.embedFonts = false;
+		this.antiAliasType = 'normal';
+		this._caretIndex = 0;
+		this._selBegin = 0; this._selEnd = 0;
+		this._layout = null;
+		this._cursorOn = false;
+		this.addEventListener(FFocusEvent.FOCUS_IN, () => {
+			if (this._type === 'input') { this._caretIndex = this._text.length; this._startCaret(); }
+		});
+		this.addEventListener(FFocusEvent.FOCUS_OUT, () => this._stopCaret());
+		this.addEventListener(FMouseEvent.MOUSE_DOWN, (e) => {
+			if (this._type === 'input') this._caretIndex = this._indexAt(this.mouseX, this.mouseY);
+		});
+	}
+
+	get text() { return this._text; }
+	set text(v) {
+		this._text = String(v === undefined || v === null ? '' : v).replace(/\r\n?/g, '\n');
+		this._caretIndex = Math.min(this._caretIndex, this._text.length);
+		this._relayout();
+	}
+	get htmlText() { return this._text; }
+	set htmlText(v) {
+		const s = String(v).replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, '')
+			.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+		this.text = s.replace(/\n$/, '');
+	}
+	get length() { return this._text.length; }
+	appendText(s) { this.text = this._text + s; }
+	replaceText(begin, end, s) { this.text = this._text.slice(0, begin) + s + this._text.slice(end); }
+	replaceSelectedText(s) { this.replaceText(this._selBegin, this._selEnd, s); }
+	setSelection(begin, end) { this._selBegin = begin; this._selEnd = end; this._caretIndex = end; }
+	get caretIndex() { return this._caretIndex; }
+	get selectionBeginIndex() { return this._selBegin; }
+	get selectionEndIndex() { return this._selEnd; }
+
+	get defaultTextFormat() { return Object.assign(new TextFormat(), this._format); }
+	set defaultTextFormat(f) { this._mergeFormat(f); }
+	setTextFormat(f) { this._mergeFormat(f); }
+	getTextFormat() { return this.defaultTextFormat; }
+	_mergeFormat(f) {
+		for (const k in f) if (f[k] !== null && f[k] !== undefined) this._format[k] = f[k];
+		this._relayout();
+	}
+
+	get textColor() { return this._format.color; }
+	set textColor(v) { const c = parseColor(v); this._format.color = (c.r << 16) | (c.g << 8) | c.b; }
+	/** legacy: size in px as a number or '12px' */
+	get size() { return this._format.size + 'px'; }
+	set size(v) { this._format.size = parseFloat(v) || 12; this._relayout(); }
+	get font() { return this._format.font; }
+	set font(v) { this._format.font = v; this._relayout(); }
+	get autoSize() { return this._autoSize; }
+	set autoSize(v) { this._autoSize = v || 'none'; this._relayout(); }
+	get wordWrap() { return this._wordWrap; }
+	set wordWrap(v) { this._wordWrap = !!v; this._relayout(); }
+	get type() { return this._type; }
+	set type(v) { this._type = v === 'input' ? 'input' : 'dynamic'; }
+	get width() { this._ensureLayout(); return this._width * Math.abs(this._scaleX); }
+	set width(v) { this._width = Math.max(0, +v); this._relayout(); }
+	get height() { this._ensureLayout(); return this._height * Math.abs(this._scaleY); }
+	set height(v) { this._height = Math.max(0, +v); this._relayout(); }
+	get textWidth() { this._ensureLayout(); return this._layout.textWidth; }
+	get textHeight() { this._ensureLayout(); return this._layout.textHeight; }
+	get numLines() { this._ensureLayout(); return this._layout.lines.length; }
+	getLineText(i) { this._ensureLayout(); return this._layout.lines[i] ? this._layout.lines[i].text : ''; }
+	/** legacy padding object */
+	get padding() { return { top: GUTTER, right: GUTTER, bottom: GUTTER, left: GUTTER }; }
+
+	_cssFont() {
+		const f = this._format;
+		const fam = FONT_ALIASES[f.font] || ('"' + f.font + '", ' + (/serif/i.test(f.font) && !/sans/i.test(f.font) ? 'serif' : 'sans-serif'));
+		return (f.italic ? 'italic ' : '') + (f.bold ? 'bold ' : '') + f.size + 'px ' + fam;
+	}
+	_lineHeight() { return this._format.size * 1.15 + (+this._format.leading || 0); }
+
+	_relayout() { this._layout = null; }
+	_ensureLayout() {
+		if (this._layout) return;
+		const ctx = scratchContext();
+		ctx.font = this._cssFont();
+		const shown = this.displayAsPassword ? this._text.replace(/[^\n]/g, '*') : this._text;
+		const f = this._format;
+		const avail = this._width - GUTTER * 2 - (f.leftMargin || 0) - (f.rightMargin || 0);
+		const lines = [];
+		const paragraphs = (this.multiline || this._wordWrap || this._type === 'dynamic') ? shown.split('\n') : [shown.replace(/\n/g, ' ')];
+		let index = 0;
+		for (const para of paragraphs) {
+			if (this._wordWrap && avail > 0) {
+				const words = para.split(/(\s+)/);
+				let cur = '', start = index;
+				for (const w of words) {
+					const test = cur + w;
+					if (cur && ctx.measureText(test).width > avail && /\S/.test(w)) {
+						lines.push({ text: cur.replace(/\s+$/, ''), start });
+						start += cur.length; cur = w.replace(/^\s+/, '');
+						start += w.length - cur.length;
+					} else cur = test;
+				}
+				lines.push({ text: cur, start });
+			} else {
+				lines.push({ text: para, start: index });
+			}
+			index += para.length + 1;
+		}
+		let tw = 0;
+		for (const l of lines) { l.width = ctx.measureText(l.text).width; tw = Math.max(tw, l.width); }
+		const lh = this._lineHeight();
+		const th = lines.length * lh;
+		this._layout = { lines, textWidth: tw, textHeight: th, lineHeight: lh };
+		if (this._autoSize !== 'none') {
+			const oldW = this._width;
+			if (!this._wordWrap) {
+				this._width = tw + GUTTER * 2 + (f.leftMargin || 0) + (f.rightMargin || 0);
+				const dw = this._width - oldW;
+				if (this._autoSize === 'right') this._x -= dw;
+				else if (this._autoSize === 'center') this._x -= dw / 2;
+				if (dw) this._matrixDirty = true;
+			}
+			this._height = th + GUTTER * 2;
+		}
+	}
+
+	_getLocalBounds() {
+		this._ensureLayout();
+		const b = new Bounds();
+		b.add(0, 0); b.add(this._width, this._height);
+		return b;
+	}
+
+	_renderSelf(ctx, ct, m, scale) {
+		this._ensureLayout();
+		const w = this._width, h = this._height, L = this._layout, f = this._format;
+		if (this.background) {
+			const c = parseColor(this.backgroundColor);
+			ctx.fillStyle = ct.css(c.r, c.g, c.b, c.a);
+			ctx.fillRect(0, 0, w, h);
+		}
+		ctx.save();
+		ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
+		ctx.font = this._cssFont();
+		ctx.textBaseline = 'top';
+		ctx.textAlign = 'left';
+		const c = parseColor(f.color);
+		ctx.fillStyle = ct.css(c.r, c.g, c.b, c.a);
+		const inner = w - GUTTER * 2 - (f.leftMargin || 0) - (f.rightMargin || 0);
+		L.lines.forEach((line, i) => {
+			let x = GUTTER + (f.leftMargin || 0);
+			if (f.align === 'center') x += (inner - line.width) / 2;
+			else if (f.align === 'right') x += inner - line.width;
+			const y = GUTTER + i * L.lineHeight + (L.lineHeight - f.size * 1.15) / 2;
+			line.x = x; line.y = y;
+			ctx.fillText(line.text, x, y);
+			if (f.underline) ctx.fillRect(x, y + f.size, line.width, Math.max(1, f.size / 14));
+		});
+		if (this._cursorOn && this._stage && this._stage._focus === this) {
+			const pos = this._caretPos(ctx);
+			ctx.fillRect(pos.x, pos.y, 1 / scale, f.size * 1.15);
+		}
+		ctx.restore();
+		if (this.border) {
+			const bc = parseColor(this.borderColor);
+			ctx.strokeStyle = ct.css(bc.r, bc.g, bc.b, bc.a);
+			ctx.lineWidth = 1 / scale;
+			ctx.strokeRect(0.5 / scale, 0.5 / scale, w - 1 / scale, h - 1 / scale);
+		}
+	}
+
+	_caretPos(ctx) {
+		const L = this._layout;
+		let li = 0;
+		for (let i = 0; i < L.lines.length; ++i) if (L.lines[i].start <= this._caretIndex) li = i;
+		const line = L.lines[li] || { text: '', start: 0, x: GUTTER, y: GUTTER };
+		const before = line.text.slice(0, this._caretIndex - line.start);
+		return { x: (line.x === undefined ? GUTTER : line.x) + ctx.measureText(before).width, y: line.y === undefined ? GUTTER : line.y };
+	}
+
+	_indexAt(x, y) {
+		this._ensureLayout();
+		const L = this._layout, ctx = scratchContext();
+		ctx.font = this._cssFont();
+		const li = clamp(Math.floor((y - GUTTER) / L.lineHeight), 0, L.lines.length - 1);
+		const line = L.lines[li];
+		if (!line) return 0;
+		let best = 0, bestD = Infinity;
+		for (let i = 0; i <= line.text.length; ++i) {
+			const d = Math.abs((line.x || GUTTER) + ctx.measureText(line.text.slice(0, i)).width - x);
+			if (d < bestD) { bestD = d; best = i; }
+		}
+		return line.start + best;
+	}
+
+	_hitTestLocal(x, y) { this._ensureLayout(); return x >= 0 && y >= 0 && x <= this._width && y <= this._height; }
+	_addClip(path, m) {
+		this._ensureLayout();
+		const r = new Path2D(); r.rect(0, 0, this._width, this._height);
+		path.addPath(r, m.toDOMMatrix());
+	}
+
+	_startCaret() {
+		this._stopCaret();
+		this._cursorOn = true;
+		this._caretTimer = setInterval(() => { this._cursorOn = !this._cursorOn; }, 500);
+	}
+	_stopCaret() { clearInterval(this._caretTimer); this._cursorOn = false; }
+
+	/** Handles a DOM keydown for input fields. Returns true when the key was used. */
+	_handleKey(e) {
+		if (this._type !== 'input') return false;
+		const t = this._text, i = this._caretIndex;
+		const insert = (s) => {
+			if (this.maxChars && t.length + s.length > this.maxChars) s = s.slice(0, Math.max(0, this.maxChars - t.length));
+			this._text = t.slice(0, i) + s + t.slice(i);
+			this._caretIndex = i + s.length;
+			this._relayout();
+			this.dispatchEvent(new FEvent(FEvent.CHANGE, true));
+		};
+		this._cursorOn = true;
+		switch (e.key) {
+			case 'Backspace':
+				if (i > 0) { this._text = t.slice(0, i - 1) + t.slice(i); this._caretIndex = i - 1; this._relayout(); this.dispatchEvent(new FEvent(FEvent.CHANGE, true)); }
+				return true;
+			case 'Delete':
+				if (i < t.length) { this._text = t.slice(0, i) + t.slice(i + 1); this._relayout(); this.dispatchEvent(new FEvent(FEvent.CHANGE, true)); }
+				return true;
+			case 'ArrowLeft': this._caretIndex = Math.max(0, i - 1); return true;
+			case 'ArrowRight': this._caretIndex = Math.min(t.length, i + 1); return true;
+			case 'Home': this._caretIndex = 0; return true;
+			case 'End': this._caretIndex = t.length; return true;
+			case 'Enter': if (this.multiline) insert('\n'); return true;
+		}
+		if (e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey) { insert(e.key); return true; }
+		return false;
+	}
+}
+
+/* ------------------------------------------------------------------ */
+/* stage and frame loop                                                */
+/* ------------------------------------------------------------------ */
+
+class Stage extends DisplayObjectContainer {
+	constructor() {
+		super();
+		this._canvas = null;
+		this._ctx = null;
+		this._stage = this;
+		this._frameRate = 24;
+		this._mouseX = 0; this._mouseY = 0;
+		this._mouseInside = false;
+		this._focus = null;
+		this._overChain = [];
+		this._downTarget = null;
+		this._lastClick = { t: 0, target: null };
+		this._dragTarget = null;
+		this._running = false;
+		this._lastTick = 0;
+		this._dpr = 1;
+		this._width = 550; this._height = 400;
+		this.color = null;           // background color, null = transparent
+		this.scaleMode = 'noScale';
+		this.align = '';
+		this.quality = 'high';
+		this.drawStageObjects = false; // legacy debug flag, no longer used
+		this._listenersAttached = null;
+	}
+
+	get canvas() { return this._canvas; }
+	set canvas(el) {
+		if (this._canvas === el) return;
+		this._detach();
+		this._canvas = el || null;
+		if (!el) return;
+		this._ctx = el.getContext('2d');
+		this._width = +el.getAttribute('width') || el.width || 550;
+		this._height = +el.getAttribute('height') || el.height || 400;
+		this._applySize();
+		this._attach();
+		this._start();
+		this.dispatchEvent(new FEvent(Stage.CANVAS_SET));
+	}
+	get ctx() { return this._ctx; }
+	get stageWidth() { return this._width; }
+	set stageWidth(v) { this._width = +v; this._applySize(); }
+	get stageHeight() { return this._height; }
+	set stageHeight(v) { this._height = +v; this._applySize(); }
+	get frameRate() { return this._frameRate; }
+	set frameRate(v) { this._frameRate = clamp(+v || 24, 0.01, 1000); }
+	get fps() { return this._frameRate; }
+	set fps(v) { this.frameRate = v; }
+	get mouseX() { return this._mouseX; }
+	get mouseY() { return this._mouseY; }
+	get focus() { return this._focus; }
+	set focus(obj) {
+		if (obj === this._focus) return;
+		const old = this._focus;
+		this._focus = obj || null;
+		if (old) old.dispatchEvent(new FFocusEvent(FFocusEvent.FOCUS_OUT, true, false, obj));
+		if (obj) obj.dispatchEvent(new FFocusEvent(FFocusEvent.FOCUS_IN, true, false, old));
+	}
+
+	// The stage itself can't be transformed.
+	_getMatrix() { return this._matrix.identity(); }
+
+	_applySize() {
+		const el = this._canvas;
+		if (!el) return;
+		const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+		this._dpr = dpr;
+		if (!el.style.width) el.style.width = this._width + 'px';
+		if (!el.style.height) el.style.height = this._height + 'px';
+		el.width = Math.round(this._width * dpr);
+		el.height = Math.round(this._height * dpr);
+		this.dispatchEvent(new FEvent(FEvent.RESIZE));
+	}
+
+	invalidate() {}
+	clear() {
+		const ctx = this._ctx;
+		if (!ctx) return;
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.globalAlpha = 1;
+		ctx.globalCompositeOperation = 'source-over';
+		ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
+		if (this.color !== null && this.color !== undefined) {
+			ctx.fillStyle = rgba(this.color);
+			ctx.fillRect(0, 0, this._canvas.width, this._canvas.height);
+		}
+	}
+
+	/** Renders the display list now. */
+	render() {
+		if (!this._ctx) return;
+		this.clear();
+		const ctx = this._ctx;
+		const base = new Matrix(this._dpr, 0, 0, this._dpr, 0, 0);
+		ctx.save();
+		try {
+			this._renderChildren(ctx, new Matrix(), IDENTITY_CT, base);
+		} finally {
+			ctx.restore();
+		}
+	}
+
+	_start() {
+		if (this._running || typeof requestAnimationFrame === 'undefined') return;
+		this._running = true;
+		this._lastTick = performance.now();
+		const loop = (now) => {
+			if (!this._canvas) { this._running = false; return; }
+			const interval = 1000 / this._frameRate;
+			const elapsed = now - this._lastTick;
+			if (elapsed >= interval - 1) {
+				this._lastTick = elapsed > interval * 4 ? now : this._lastTick + interval;
+				this._tick();
+			}
+			requestAnimationFrame(loop);
+		};
+		requestAnimationFrame(loop);
+	}
+
+	/** Runs one frame: ENTER_FRAME, timelines, frame scripts, render. */
+	_tick() {
+		inFrameTick = true;
+		try {
+			for (const o of Array.from(enterFrameRegistry)) {
+				try { o.dispatchEvent(new FEvent(FEvent.ENTER_FRAME)); } catch (e) { console.error(e); }
+			}
+			const clips = [];
+			const collect = (o) => {
+				if (o instanceof MovieClip) clips.push(o);
+				if (o._children) for (const c of o._children) collect(c);
+			};
+			collect(this);
+			for (const c of clips) if (c._stage) c._advance();
+		} finally {
+			inFrameTick = false;
+		}
+		drainActions();
+		if (this._dragTarget) this._dragTarget._updateDrag(this);
+		if (this._mouseInside) this._updateOver(null);
+		this.render();
+	}
+
+	/* --- input --- */
+
+	_toStage(e) {
+		const r = this._canvas.getBoundingClientRect();
+		return { x: (e.clientX - r.left) * (this._width / (r.width || 1)), y: (e.clientY - r.top) * (this._height / (r.height || 1)) };
+	}
+
+	_attach() {
+		const el = this._canvas;
+		if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
+		el.style.outline = el.style.outline || 'none';
+		el.style.touchAction = el.style.touchAction || 'none';
+		const on = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); this._listenersAttached.push([target, type, fn, opts]); };
+		this._listenersAttached = [];
+		const mouseFlags = (e) => ({ ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, buttonDown: e.buttons > 0 });
+
+		on(el, 'pointermove', (e) => {
+			const p = this._toStage(e);
+			this._mouseX = p.x; this._mouseY = p.y; this._mouseInside = true;
+			if (this._dragTarget) this._dragTarget._updateDrag(this);
+			const t = this._updateOver(e);
+			this._mouseEvent(t, FMouseEvent.MOUSE_MOVE, e, mouseFlags(e));
+		});
+		on(el, 'pointerdown', (e) => {
+			const p = this._toStage(e);
+			this._mouseX = p.x; this._mouseY = p.y; this._mouseInside = true;
+			try { el.setPointerCapture(e.pointerId); } catch (err) {}
+			const t = this._updateOver(e);
+			this.focus = t === this ? null : t;
+			if (e.button === 2) { this._mouseEvent(t, FMouseEvent.RIGHT_MOUSE_DOWN, e, mouseFlags(e)); return; }
+			if (e.button === 1) { this._mouseEvent(t, FMouseEvent.MIDDLE_MOUSE_DOWN, e, mouseFlags(e)); return; }
+			this._downTarget = t;
+			this._mouseEvent(t, FMouseEvent.MOUSE_DOWN, e, mouseFlags(e));
+		});
+		on(el, 'pointerup', (e) => {
+			const p = this._toStage(e);
+			this._mouseX = p.x; this._mouseY = p.y;
+			const t = this._pick();
+			if (e.button === 2) { this._mouseEvent(t, FMouseEvent.RIGHT_MOUSE_UP, e, mouseFlags(e)); this._mouseEvent(t, FMouseEvent.RIGHT_CLICK, e, mouseFlags(e)); return; }
+			if (e.button === 1) { this._mouseEvent(t, FMouseEvent.MIDDLE_MOUSE_UP, e, mouseFlags(e)); this._mouseEvent(t, FMouseEvent.MIDDLE_CLICK, e, mouseFlags(e)); return; }
+			this._mouseEvent(t, FMouseEvent.MOUSE_UP, e, mouseFlags(e));
+			const down = this._downTarget;
+			this._downTarget = null;
+			if (down && down !== t) this._mouseEvent(down, FMouseEvent.RELEASE_OUTSIDE, e, mouseFlags(e));
+			if (down === t) {
+				this._mouseEvent(t, FMouseEvent.CLICK, e, mouseFlags(e));
+				const now = getTimer();
+				if (t.doubleClickEnabled && this._lastClick.target === t && now - this._lastClick.t < 400) {
+					this._mouseEvent(t, FMouseEvent.DOUBLE_CLICK, e, mouseFlags(e));
+					this._lastClick = { t: 0, target: null };
+				} else this._lastClick = { t: now, target: t };
+			}
+		});
+		on(el, 'pointerleave', (e) => {
+			this._mouseInside = false;
+			this._setOverChain([], null);
+			el.style.cursor = '';
+		});
+		on(el, 'wheel', (e) => {
+			const t = this._pick();
+			if (t.willTrigger(FMouseEvent.MOUSE_WHEEL)) e.preventDefault();
+			this._mouseEvent(t, FMouseEvent.MOUSE_WHEEL, e, Object.assign(mouseFlags(e), { delta: -Math.sign(e.deltaY) * 3 }));
+		}, { passive: false });
+		on(el, 'contextmenu', (e) => {
+			const t = this._pick();
+			if (t.willTrigger(FMouseEvent.RIGHT_CLICK) || t.willTrigger(FMouseEvent.RIGHT_MOUSE_DOWN) || t.willTrigger(FMouseEvent.RIGHT_MOUSE_UP)) e.preventDefault();
+		});
+		const keyActive = () => document.activeElement === el || document.activeElement === document.body || !document.activeElement;
+		const keyEvent = (type, e) => {
+			const ke = new FKeyboardEvent(type, true, false, e.key && e.key.length === 1 ? e.key.charCodeAt(0) : 0, e.keyCode, e.location,
+				e.ctrlKey, e.altKey, e.shiftKey, e.ctrlKey, e.metaKey);
+			ke.key = e.key;
+			(this._focus && this._focus._stage ? this._focus : this).dispatchEvent(ke);
+		};
+		on(window, 'keydown', (e) => {
+			if (!keyActive()) return;
+			keyEvent(FKeyboardEvent.KEY_DOWN, e);
+			if (this._focus instanceof TextField && this._focus._handleKey(e)) e.preventDefault();
+		});
+		on(window, 'keyup', (e) => { if (keyActive()) keyEvent(FKeyboardEvent.KEY_UP, e); });
+		on(window, 'paste', (e) => {
+			if (this._focus instanceof TextField && this._focus._type === 'input' && keyActive()) {
+				const s = (e.clipboardData || window.clipboardData).getData('text');
+				const tf = this._focus;
+				tf.replaceText(tf._caretIndex, tf._caretIndex, s);
+				tf._caretIndex += s.length;
+				e.preventDefault();
+			}
+		});
+	}
+
+	_detach() {
+		if (this._listenersAttached) for (const [t, type, fn, opts] of this._listenersAttached) t.removeEventListener(type, fn, opts);
+		this._listenersAttached = null;
+	}
+
+	_mouseEvent(target, type, domEvent, flags) {
+		const local = target === this ? new Point(this._mouseX, this._mouseY) : target.globalToLocal(new Point(this._mouseX, this._mouseY));
+		const ev = new FMouseEvent(type, type !== FMouseEvent.ROLL_OVER && type !== FMouseEvent.ROLL_OUT, false, local.x, local.y, null,
+			flags.ctrlKey, flags.altKey, flags.shiftKey, flags.buttonDown, flags.delta || 0);
+		ev.stageX = this._mouseX; ev.stageY = this._mouseY;
+		if (domEvent) ev.commandKey = !!domEvent.metaKey;
+		target.dispatchEvent(ev);
+	}
+
+	/** Finds the InteractiveObject under the mouse (the stage when nothing is hit). */
+	_pick() {
+		const r = pickTarget(this, this._mouseX, this._mouseY, new Matrix());
+		return r && r !== true ? r : this;
+	}
+
+	_updateOver(domEvent) {
+		const t = this._pick();
+		const chain = [];
+		for (let o = t; o; o = o._parent) chain.push(o);
+		this._setOverChain(chain, t);
+		let cursor = '';
+		for (const o of chain) {
+			if ((o.buttonMode && o.useHandCursor) || (o instanceof SimpleButton && o.useHandCursor)) { cursor = 'pointer'; break; }
+			if (o instanceof TextField && o._type === 'input') { cursor = 'text'; break; }
+		}
+		if (this._canvas) this._canvas.style.cursor = cursor;
+		return t;
+	}
+
+	_setOverChain(chain, target) {
+		const old = this._overChain;
+		const oldTarget = old[0] || null;
+		if (oldTarget === (chain[0] || null)) { this._overChain = chain; return; }
+		const flags = { ctrlKey: false, altKey: false, shiftKey: false, buttonDown: !!this._downTarget };
+		if (oldTarget && oldTarget._stage) this._mouseEvent(oldTarget, FMouseEvent.MOUSE_OUT, null, flags);
+		for (const o of old) if (chain.indexOf(o) < 0 && o._stage) this._mouseEvent(o, FMouseEvent.ROLL_OUT, null, flags);
+		for (let i = chain.length - 1; i >= 0; --i) if (old.indexOf(chain[i]) < 0) this._mouseEvent(chain[i], FMouseEvent.ROLL_OVER, null, flags);
+		if (chain[0]) this._mouseEvent(chain[0], FMouseEvent.MOUSE_OVER, null, flags);
+		this._overChain = chain;
+	}
+}
+Stage.CANVAS_SET = 'canvasSet';
+
+/**
+ * Returns the InteractiveObject hit at stage point (x, y), `true` when only a
+ * non-interactive object was hit, or null.
+ */
+function pickTarget(obj, x, y, pm) {
+	if (!obj._visible || obj._maskOwner || obj._clipDepth) return null;
+	const m = obj === obj._stage ? pm : obj._getMatrix().clone().concat(pm);
+	if (obj._mask && !obj._mask._hitTestGlobal(x, y)) return null;
+	if (obj.scrollRect) {
+		const p = m.clone().invert().transformPoint(new Point(x, y));
+		const r = obj.scrollRect;
+		if (p.x < 0 || p.y < 0 || p.x > r.width || p.y > r.height) return null;
+		m.copyFrom(new Matrix(1, 0, 0, 1, -r.x, -r.y).concat(m));
+	}
+	if (obj instanceof DisplayObjectContainer) {
+		const kids = obj._children;
+		let masks = null;
+		for (let i = kids.length - 1; i >= 0; --i) {
+			const c = kids[i];
+			// respect timeline masks for hit testing
+			let maskedOut = false;
+			for (let j = i - 1; j >= 0; --j) {
+				const mk = kids[j];
+				if (mk._clipDepth && c._depth !== undefined && mk._depth < c._depth && c._depth <= mk._clipDepth) {
+					const mm = mk._getMatrix().clone().concat(m).invert().transformPoint(new Point(x, y));
+					if (!mk._hitTestLocal(mm.x, mm.y)) maskedOut = true;
+					break;
+				}
+			}
+			if (maskedOut) continue;
+			const r = pickTarget(c, x, y, m);
+			if (r === null) continue;
+			if (r === true || !obj.mouseChildren) return obj.mouseEnabled && !(obj instanceof Stage) ? obj : true;
+			return r;
+		}
+		const local = m.clone().invert().transformPoint(new Point(x, y));
+		if (obj.hitArea ? obj.hitArea._hitTestGlobal(x, y) : obj._hitOwn(local.x, local.y)) return obj.mouseEnabled && !(obj instanceof Stage) ? obj : true;
+		return null;
+	}
+	const local = m.clone().invert().transformPoint(new Point(x, y));
+	if (!obj._hitTestLocal(local.x, local.y)) return null;
+	if (obj instanceof InteractiveObject) return obj.mouseEnabled ? obj : true;
+	return true;
+}
+
+/* ------------------------------------------------------------------ */
+/* loading                                                             */
+/* ------------------------------------------------------------------ */
+
+class URLRequest {
+	constructor(url = null) { this.url = url; this.method = 'GET'; this.data = null; this.contentType = null; this.requestHeaders = []; }
+}
+
+const URLLoaderDataFormat = { BINARY: 'binary', TEXT: 'text', VARIABLES: 'variables' };
+
+class URLVariables {
+	constructor(source) { if (source) this.decode(source); }
+	decode(s) { for (const [k, v] of new URLSearchParams(s)) this[k] = v; }
+	toString() { const p = new URLSearchParams(); for (const k of Object.keys(this)) p.append(k, this[k]); return p.toString(); }
+}
+
+function requestUrl(request) {
+	if (typeof request === 'string') return request;
+	if (!request || !request.url) throw new ArgumentError('A URLRequest with a url is required');
+	return request.url;
+}
+
+class URLLoader extends EventDispatcher {
+	constructor(request) {
+		super();
+		this.data = undefined;
+		this.dataFormat = URLLoaderDataFormat.TEXT;
+		this.bytesLoaded = 0; this.bytesTotal = 0;
+		if (request) this.load(request);
+	}
+	load(request) {
+		const url = requestUrl(request);
+		const init = { method: request.method || 'GET' };
+		if (request.data && init.method !== 'GET') init.body = String(request.data);
+		fetch(url, init).then(res => {
+			if (!res.ok) throw new Error(res.status + ' ' + res.statusText);
+			return this.dataFormat === 'binary' ? res.arrayBuffer() : res.text();
+		}).then(data => {
+			if (this.dataFormat === 'variables') data = new URLVariables(data);
+			this.data = data;
+			this.bytesLoaded = this.bytesTotal = data.byteLength || data.length || 0;
+			this.dispatchEvent(new FEvent(FEvent.COMPLETE));
+		}).catch(err => {
+			this.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, String(err.message || err)));
+		});
+	}
+	close() {}
+}
+
+class LoaderInfo extends EventDispatcher {
+	constructor(loader) {
+		super();
+		this.loader = loader;
+		this.content = null;
+		this.contentType = null;
+		this.url = null;
+		this.loaderURL = typeof location !== 'undefined' ? location.href : null;
+		this.width = 0; this.height = 0;
+		this.frameRate = 0;
+		this.bytesLoaded = 0; this.bytesTotal = 0;
+		this.swfVersion = 0;
+	}
+}
+
+class Loader extends DisplayObjectContainer {
+	constructor() {
+		super();
+		this.contentLoaderInfo = new LoaderInfo(this);
+		this._content = null;
+	}
+	get content() { return this._content; }
+
+	load(request) {
+		const url = requestUrl(request);
+		const info = this.contentLoaderInfo;
+		info.url = url;
+		const ext = (url.split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i) || [])[1];
+		const kind = (ext || '').toLowerCase();
+		if (kind === 'swf') {
+			fetch(url).then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.arrayBuffer(); })
+				.then(buf => this.loadBytes(buf))
+				.catch(err => this._fail(err));
+			return;
+		}
+		const img = new Image();
+		if (!/^(data|blob):/.test(url) && typeof location !== 'undefined') {
+			try { if (new URL(url, location.href).origin !== location.origin) img.crossOrigin = 'anonymous'; } catch (e) {}
+		}
+		img.onload = () => {
+			info.contentType = kind === 'svg' ? 'image/svg+xml' : 'image/' + (kind === 'jpg' ? 'jpeg' : kind || 'png');
+			// SVG images are drawn straight from the <img> so they stay sharp when scaled.
+			const bmp = new Bitmap(kind === 'svg' ? img : BitmapData.fromImage(img), 'auto', true);
+			this._complete(bmp, img.naturalWidth || img.width, img.naturalHeight || img.height);
+		};
+		img.onerror = () => {
+			if (img.crossOrigin) { // retry without CORS; the image will just not be readable by getPixel
+				img.crossOrigin = null; img.src = url + ''; img.onerror = () => this._fail(new Error('Could not load ' + url));
+				return;
+			}
+			this._fail(new Error('Could not load ' + url));
+		};
+		img.src = url;
+	}
+
+	/** Loads a SWF (ArrayBuffer/Uint8Array). Requires src/swf/parser.js and src/swf/player.js. */
+	loadBytes(bytes) {
+		const swf = global.flanvas && global.flanvas.swf;
+		if (!swf) { this._fail(new Error('Loading SWF content needs src/swf/parser.js and src/swf/player.js')); return; }
+		swf.fromBytes(bytes).then(movie => {
+			const info = this.contentLoaderInfo;
+			info.contentType = 'application/x-shockwave-flash';
+			info.frameRate = movie.frameRate;
+			info.swfVersion = movie.swfVersion;
+			info.movie = movie;
+			this._complete(movie.createRoot(), movie.width, movie.height);
+		}).catch(err => this._fail(err));
+	}
+
+	_complete(content, w, h) {
+		const info = this.contentLoaderInfo;
+		if (this._content) this.removeChild(this._content);
+		this._content = content;
+		info.content = content;
+		info.width = w; info.height = h;
+		this.addChild(content);
+		info.dispatchEvent(new FEvent(FEvent.INIT));
+		info.dispatchEvent(new FEvent(FEvent.COMPLETE));
+	}
+	_fail(err) {
+		console.error(err);
+		this.contentLoaderInfo.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, String(err && err.message || err)));
+	}
+	unload() { if (this._content) { this.removeChild(this._content); this._content = null; this.contentLoaderInfo.content = null; } }
+	close() {}
+}
+
+/* ------------------------------------------------------------------ */
+/* sound, timers, misc                                                 */
+/* ------------------------------------------------------------------ */
+
+class SoundTransform { constructor(volume = 1, panning = 0) { this.volume = volume; this.pan = panning; } }
+
+class SoundChannel extends EventDispatcher {
+	constructor(audio) {
+		super();
+		this._audio = audio;
+		audio.addEventListener('ended', () => this.dispatchEvent(new FEvent(FEvent.SOUND_COMPLETE || 'soundComplete')));
+	}
+	get position() { return this._audio.currentTime * 1000; }
+	get soundTransform() { return new SoundTransform(this._audio.volume); }
+	set soundTransform(t) { this._audio.volume = clamp(t.volume, 0, 1); }
+	stop() { this._audio.pause(); }
+}
+
+class Sound extends EventDispatcher {
+	constructor(stream) { super(); this._url = null; if (stream) this.load(stream); }
+	load(stream) { this._url = typeof stream === 'string' ? stream : requestUrl(stream); }
+	get length() { return 0; }
+	play(startTime = 0, loops = 0, sndTransform = null) {
+		const a = new Audio(this._url);
+		a.currentTime = startTime / 1000;
+		if (loops > 0) { let n = loops; a.addEventListener('ended', () => { if (n-- > 0) { a.currentTime = 0; a.play(); } }); }
+		if (sndTransform) a.volume = clamp(sndTransform.volume, 0, 1);
+		a.play().catch(() => {});
+		return new SoundChannel(a);
+	}
+}
+
+class Timer extends EventDispatcher {
+	constructor(delay, repeatCount = 0) {
+		super();
+		this.delay = +delay; this.repeatCount = repeatCount; this.currentCount = 0; this._id = null;
+	}
+	get running() { return this._id !== null; }
+	start() {
+		if (this._id !== null) return;
+		this._id = setInterval(() => {
+			this.currentCount++;
+			this.dispatchEvent(new TimerEvent(TimerEvent.TIMER));
+			if (this.repeatCount && this.currentCount >= this.repeatCount) {
+				this.stop();
+				this.dispatchEvent(new TimerEvent(TimerEvent.TIMER_COMPLETE));
+			}
+		}, Math.max(1, this.delay));
+	}
+	stop() { if (this._id !== null) { clearInterval(this._id); this._id = null; } }
+	reset() { this.stop(); this.currentCount = 0; }
+}
+
+function navigateToURL(request, windowName = null) {
+	const url = requestUrl(request);
+	if (!/^(https?:|mailto:|\/|\.|#)/i.test(url) && /^[a-z][a-z0-9+.-]*:/i.test(url)) throw new ArgumentError('Refusing to open ' + url);
+	window.open(url, windowName || '_blank');
+}
+
+const Keyboard = {
+	A: 65, B: 66, C: 67, D: 68, E: 69, F: 70, G: 71, H: 72, I: 73, J: 74, K: 75, L: 76, M: 77, N: 78, O: 79, P: 80,
+	Q: 81, R: 82, S: 83, T: 84, U: 85, V: 86, W: 87, X: 88, Y: 89, Z: 90,
+	ALTERNATE: 18, BACKQUOTE: 192, BACKSLASH: 220, BACKSPACE: 8, CAPS_LOCK: 20, CAPSLOCK: 20, COMMA: 188, COMMAND: 15,
+	CONTROL: 17, DELETE: 46, DOWN: 40, END: 35, ENTER: 13, EQUAL: 187, ESCAPE: 27,
+	F1: 112, F2: 113, F3: 114, F4: 115, F5: 116, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121, F11: 122, F12: 123,
+	F13: 124, F14: 125, F15: 126, HOME: 36, INSERT: 45, LEFT: 37, LEFTBRACKET: 219, MINUS: 189,
+	NUMBER_0: 48, NUMBER_1: 49, NUMBER_2: 50, NUMBER_3: 51, NUMBER_4: 52, NUMBER_5: 53, NUMBER_6: 54, NUMBER_7: 55,
+	NUMBER_8: 56, NUMBER_9: 57, NUMPAD: 21, NUMPAD_0: 96, NUMPAD_1: 97, NUMPAD_2: 98, NUMPAD_3: 99, NUMPAD_4: 100,
+	NUMPAD_5: 101, NUMPAD_6: 102, NUMPAD_7: 103, NUMPAD_8: 104, NUMPAD_9: 105, NUMPAD_ADD: 107, NUMPAD_DECIMAL: 110,
+	NUMPAD_DIVIDE: 111, NUMPAD_ENTER: 108, NUMPAD_MULTIPLY: 106, NUMPAD_SUBTRACT: 109, PAGE_DOWN: 34, PAGE_UP: 33,
+	PERIOD: 190, QUOTE: 222, RIGHT: 39, RIGHTBRACKET: 221, SEMICOLON: 186, SHIFT: 16, SLASH: 191, SPACE: 32, TAB: 9, UP: 38
+};
+
+const Capabilities = {
+	get os() { return typeof navigator !== 'undefined' ? navigator.platform || navigator.userAgent : 'unknown'; },
+	get screenResolutionX() { return typeof screen !== 'undefined' ? screen.width : 0; },
+	get screenResolutionY() { return typeof screen !== 'undefined' ? screen.height : 0; },
+	version: 'FLANVAS ' + VERSION,
+	playerType: 'Flanvas'
+};
+
+/** A small list wrapper kept from the original API (used by the charting library). */
+class ArrayCollection {
+	constructor(source = []) { this.source = source; }
+	get length() { return this.source.length; }
+	get list() { return this.source; }
+	addItem(item) { this.source.push(item); }
+	addItemAt(item, index) { this.source.splice(index, 0, item); }
+	getItemAt(index) { return this.source[index]; }
+	getItemIndex(item) { return this.source.indexOf(item); }
+	setItemAt(item, index) { this.source[index] = item; }
+	removeItemAt(index) { return this.source.splice(index, 1)[0]; }
+	removeAll() { this.source.length = 0; }
+	contains(item) { return this.source.indexOf(item) >= 0; }
+	toArray() { return this.source.slice(); }
+	[Symbol.iterator]() { return this.source[Symbol.iterator](); }
+}
+
+/** Kept for code written against the original Flanvas: _f.stage, _f.traceDiv, _f.VERSION. */
+class MainTimeline extends EventDispatcher {
+	constructor() {
+		super();
+		MainTimeline.instance = this;
+		this.traceDiv = undefined;
+		this.traceDraw = false;
+		this.VERSION = VERSION;
+		this._stage = null;
+		this._ids = 0;
+	}
+	get stage() { return this._stage; }
+	genId() { return 'instance' + (++this._ids); }
+}
+
+/* ------------------------------------------------------------------ */
+/* exports                                                             */
+/* ------------------------------------------------------------------ */
+
+const globalStage = new Stage();
+const _f = new MainTimeline();
+_f._stage = globalStage;
+
+const Utils = {
+	getTimer, rgba, parseColor,
+	virtualContext(ctx = true) { const c = document.createElement('canvas'); return ctx ? c.getContext('2d') : c; },
+	strToXml(str) { return new DOMParser().parseFromString(str, 'text/xml'); },
+	xmlToStr(xml) { return new XMLSerializer().serializeToString(xml); }
+};
+
+const api = {
+	VERSION,
+	// geometry
+	Point, Rectangle, Matrix, ColorTransform, Transform,
+	// events
+	Event: FEvent, MouseEvent: FMouseEvent, KeyboardEvent: FKeyboardEvent, FocusEvent: FFocusEvent,
+	IOErrorEvent, ProgressEvent, TimerEvent, EventDispatcher,
+	// display
+	DisplayObject, InteractiveObject, DisplayObjectContainer, Shape, Sprite, MovieClip, FrameLabel, SimpleButton,
+	Stage, Bitmap, BitmapData, Graphics, Loader, LoaderInfo,
+	CapStyle, JointStyle, LineCap, LineJoin, LineScaleMode, GradientType, SpreadMethod, InterpolationMethod,
+	GraphicsPathCommand, BlendMode,
+	// filters
+	BitmapFilter, DropShadowFilter, GlowFilter, BlurFilter, ColorMatrixFilter,
+	// text
+	TextField, TextFormat, TextFieldAutoSize, TextFieldType, TextFormatAlign,
+	// net / media / utils
+	URLRequest, URLLoader, URLLoaderDataFormat, URLVariables, navigateToURL, Sound, SoundChannel, SoundTransform,
+	Timer, Keyboard, Capabilities, ArrayCollection, ArgumentError, Utils, getTimer, trace,
+	stage: globalStage, _f,
+	// internals used by the SWF player
+	_internal: { solidStyle, gradientStyle, GraphicsItem, Bounds, cssColor, parseColor, drainActions, IDENTITY_CT }
+};
+
+// AS3-style package namespace from the original library
+const com = global.com || {};
+com.flanvas = Object.assign(com.flanvas || {}, {
+	core: { FlanvasSprite: Sprite, UIComponent: Sprite },
+	display: { DisplayObject, InteractiveObject, DisplayObjectContainer, Shape, Sprite, MovieClip, SimpleButton, Stage, Bitmap, BitmapData, Graphics, Loader, LoaderInfo, CapStyle, JointStyle, GradientType, SpreadMethod, BlendMode },
+	events: { Event: FEvent, MouseEvent: FMouseEvent, KeyboardEvent: FKeyboardEvent, FocusEvent: FFocusEvent, IOErrorEvent, ProgressEvent, TimerEvent, EventDispatcher },
+	filters: { BitmapFilter, DropShadowFilter, GlowFilter, BlurFilter },
+	geom: { Point, Rectangle, Matrix, ColorTransform, Transform },
+	managers: {},
+	media: { Sound, SoundChannel, SoundTransform },
+	net: { URLRequest, URLLoader, URLLoaderDataFormat, URLVariables, navigateToURL },
+	system: { Capabilities },
+	text: { TextField, TextFormat, TextFieldAutoSize, TextFieldType, TextFormatAlign },
+	ui: { Keyboard },
+	utils: { Timer, getTimer }
+});
+
+global.com = com;
+global.flanvas = Object.assign(global.flanvas || {}, api);
+
+// Bare globals, as the original library exposed them. The DOM's Event,
+// MouseEvent, KeyboardEvent and FocusEvent are not replaced: the AS3 constants
+// are added to them instead, so `Event.ENTER_FRAME` works and
+// `dispatchEvent(new Event('x'))` is converted automatically.
+const globals = {
+	Point, Rectangle, Matrix, ColorTransform, Transform, EventDispatcher, IOErrorEvent, ProgressEvent, TimerEvent,
+	DisplayObject, InteractiveObject, DisplayObjectContainer, Shape, Sprite, MovieClip, SimpleButton, Stage, Bitmap,
+	BitmapData, Graphics, Loader, LoaderInfo, CapStyle, JointStyle, LineCap, LineJoin, LineScaleMode, GradientType,
+	SpreadMethod, InterpolationMethod, BlendMode, DropShadowFilter, GlowFilter, BlurFilter, ColorMatrixFilter, TextField, TextFormat,
+	TextFieldAutoSize, TextFieldType, TextFormatAlign, URLRequest, URLLoader, URLLoaderDataFormat, URLVariables,
+	navigateToURL, Sound, SoundChannel, Timer, Keyboard, ArrayCollection, ArgumentError, Utils, getTimer, trace,
+	stage: globalStage, _f
+};
+for (const k in globals) global[k] = globals[k];
+const nativeEvents = [[global.Event, FEvent], [global.MouseEvent, FMouseEvent], [global.KeyboardEvent, FKeyboardEvent], [global.FocusEvent, FFocusEvent]];
+for (const [nat, ours] of nativeEvents) {
+	if (!nat) continue;
+	for (const k of Object.keys(ours)) if (/^[A-Z_]+$/.test(k) && !(k in nat)) { try { nat[k] = ours[k]; } catch (e) {} }
+}
+
+})(typeof window !== 'undefined' ? window : globalThis);

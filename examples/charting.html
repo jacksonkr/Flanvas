@@ -9,36 +9,36 @@
 <script type="text/javascript">
 window.onload = function() {
 	stage.canvas = document.getElementById('myCanvas');
-	
-	var chart = new com.flanvas.charts.LineChart();
+	var charts = com.flanvas.charts;
+	var data = [
+		{Month: "Jan", Profit: 2000, Expenses: 1500, Amount: 450},
+		{Month: "Feb", Profit: 1000, Expenses: 200, Amount: 600},
+		{Month: "Mar", Profit: 1500, Expenses: 500, Amount: 300},
+		{Month: "Apr", Profit: 1800, Expenses: 900, Amount: 1200}
+	];
+
+	var chart = new charts.LineChart();
+	chart.setActualSize(330, 260);
 	chart.showDataTips = true;
-	
-	var ha = new com.flanvas.charts.CategoryAxis();
-	ha.categoryField = 'Month';
-	chart.horizontalAxis = ha;
-	
-	var ls1 = new com.flanvas.charts.LineSeries();
-	ls1.yField = "profit";
-	ls1.displayName = "Profit";
-	var ls2 = new com.flanvas.charts.LineSeries();
-	ls2.yField = "expenses";
-	ls2.displayName = "Expenses";
-	var ls3 = new com.flanvas.charts.LineSeries();
-	ls3.yField = "amount";
-	ls3.displayName = "Amount";
-	chart.series = [ls1, ls2, ls3];
-	
-	var d = new ArrayCollection([
-		{Month:"Jan", Profit:2000, Expenses:1500, Amount:450},
-		{Month:"Feb", Profit:1000, Expenses:200, Amount:600},
-		{Month:"Mar", Profit:1500, Expenses:500, Amount:300}
-    ]);
-	chart.dataProvider = d;
-	
+	chart.horizontalAxis = new charts.CategoryAxis('Month');
+	chart.series = [new charts.LineSeries('Profit'), new charts.LineSeries('Expenses'), new charts.LineSeries('Amount')];
+	chart.dataProvider = new ArrayCollection(data);
+	chart.x = 10; chart.y = 20;
 	stage.addChild(chart);
-	
-	var legend = new com.flanvas.charts.Legend();
+
+	var legend = new charts.Legend();
 	legend.dataProvider = chart;
+	legend.x = 60; legend.y = 300;
+	stage.addChild(legend);
+
+	var pie = new charts.PieChart();
+	pie.setActualSize(180, 180);
+	var series = new charts.PieSeries('Profit', 'Month');
+	series.explodeRadius = 4;
+	pie.series = [series];
+	pie.dataProvider = data;
+	pie.x = 355; pie.y = 40;
+	stage.addChild(pie);
 }
 </script>
 </head>

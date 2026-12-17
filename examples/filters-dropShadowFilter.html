@@ -30,18 +30,18 @@ window.onload = function() {
 	var tf = new com.flanvas.text.TextField();
 	tf.text = "Click Me!";
 	tf.textColor = "rgb(255,255,255)";
-	tf.x = 50;
-	tf.y = 50;
-	tf.autoSize = com.flanvas.text.TextFieldAutoSize.CENTER;
+	tf.width = 100;
+	tf.y = 42;
+	tf.defaultTextFormat = new TextFormat('_sans', 12, 0xffffff, true, null, null, null, null, 'center');
+	tf.mouseEnabled = false;
 	box.addChild(tf);
 	
+	box.buttonMode = true;
 	box.addEventListener(MouseEvent.CLICK, function(event) {
 		active = !active;
-		alert(active);
 	});
 	
 	box.addEventListener(Event.ENTER_FRAME, function(event) {
-		trace(active);
 		if(active) {
 			angle -= 0.1;
 			

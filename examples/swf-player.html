@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Flanvas - SWF player</title>
+<style>
+	body { font: 14px sans-serif; margin: 20px; }
+	#drop { border: 2px dashed #999; padding: 16px; margin-bottom: 12px; max-width: 520px; }
+	#drop.over { border-color: #2a6fdb; background: #eef4ff; }
+	#info { white-space: pre-wrap; font: 12px monospace; color: #555; margin-top: 10px; }
+	canvas { border: 1px solid #ccc; }
+</style>
+<script src="../src/flanvas.js"></script>
+<script src="../src/swf/parser.js"></script>
+<script src="../src/swf/player.js"></script>
+</head>
+<body>
+<div id="drop">
+	Drop a <b>.swf</b> file here, or <input type="file" id="file" accept=".swf">
+	<br>or load a URL: <input id="url" size="30" placeholder="movie.swf"> <button id="go">Play</button>
+	<br>or try a sample: <select id="sample">
+		<option value="">choose...</option>
+		<option>drop-shadow</option><option>glow</option><option>gradients</option>
+		<option>radial-gradients</option><option>masks</option><option>morph</option>
+	</select> <small>(made in Flash; from the <a href="https://github.com/ruffle-rs/ruffle">Ruffle</a> test suite)</small>
+	<div><button id="pause">Pause</button> <button id="step">Next frame</button> <span id="frame"></span></div>
+</div>
+<canvas id="myCanvas" width="550" height="400"></canvas>
+<div id="info"></div>
+<script>
+var current = null;
+
+function show(promise) {
+	var info = document.getElementById('info');
+	info.textContent = 'Loading...';
+	promise.then(function(result) {
+		current = result;
+		var m = result.movie;
+		info.textContent = m.width + ' x ' + m.height + ' px, ' + m.frameRate + ' fps, ' + result.root.totalFrames + ' frames, SWF version ' + m.swfVersion +
+			(m.symbols.length ? '\nsymbols: ' + m.symbols.join(', ') : '') +
+			(m.warnings.length ? '\nnot converted:\n  - ' + m.warnings.join('\n  - ') : '');
+	}).catch(function(e) {
+		info.textContent = 'Error: ' + e.message;
+	});
+}
+
+function play(source) {
+	if (current) current.movie.dispose();
+	show(flanvas.swf.play(source, document.getElementById('myCanvas')));
+}
+
+document.getElementById('file').onchange = function(e) {
+	if (e.target.files[0]) e.target.files[0].arrayBuffer().then(play);
+};
+document.getElementById('sample').onchange = function(e) { if (e.target.value) play('swf/' + e.target.value + '.swf'); };
+document.getElementById('go').onclick = function() { play(document.getElementById('url').value); };
+document.getElementById('pause').onclick = function() {
+	if (!current) return;
+	if (current.root.isPlaying) current.root.stop(); else current.root.play();
+};
+document.getElementById('step').onclick = function() { if (current) current.root.nextFrame(); };
+
+var drop = document.getElementById('drop');
+drop.ondragover = function(e) { e.preventDefault(); drop.className = 'over'; };
+drop.ondragleave = function() { drop.className = ''; };
+drop.ondrop = function(e) {
+	e.preventDefault(); drop.className = '';
+	var f = e.dataTransfer.files[0];
+	if (f) f.arrayBuffer().then(play);
+};
+
+stage.addEventListener(Event.ENTER_FRAME, function() {
+	if (current) document.getElementById('frame').textContent = 'frame ' + current.root.currentFrame + ' / ' + current.root.totalFrames;
+});
+
+var q = new URLSearchParams(location.search).get('swf');
+if (q) play(q);
+else { document.getElementById('sample').value = 'drop-shadow'; play('swf/drop-shadow.swf'); }
+</script>
+</body>
+</html>
