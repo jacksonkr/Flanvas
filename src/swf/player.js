@@ -173,6 +173,21 @@ function openURL(url, target, fromUser) {
 	else if (!fromUser) console.info('[flanvas.swf] ignored getURL from a frame script:', url);
 }
 
+/**
+ * A JavaScript frame script (from Flanvas Studio documents). `this` is the timeline's clip;
+ * `flanvas`, `stage`, `root` and `movie` are in scope. Only runs when the page opted in.
+ */
+function runScript(movie, clip, code) {
+	const cache = movie._scriptCache || (movie._scriptCache = new Map());
+	let fn = cache.get(code);
+	try {
+		if (!fn) { fn = new Function('flanvas', 'stage', 'root', 'movie', code); cache.set(code, fn); }
+		fn.call(clip, F, clip.stage || F.stage, movie._root || clip, movie);
+	} catch (e) {
+		console.error('[flanvas.swf] frame script error:', e);
+	}
+}
+
 function runActions(movie, clip, actions, fromUser) {
 	let target = clip;
 	for (const a of actions) {
@@ -189,6 +204,10 @@ function runActions(movie, clip, actions, fromUser) {
 					break;
 				case 'target': target = resolveTarget(clip, a[1]); break;
 				case 'stopSounds': movie.stopAllSounds(); break;
+				case 'js':
+					if (movie.scripts) runScript(movie, clip, a[1]);
+					else movie._warnOnce('This movie has JavaScript frame scripts; play it with {scripts: true} to run them');
+					break;
 				case 'avm1': {
 					const avm = movie.avm;
 					if (avm) avm.run(a[1], target, { fromUser });
@@ -237,7 +256,7 @@ class SWFMovie {
 		const jobs = [];
 		for (const id in this.data.characters) {
 			const ch = this.data.characters[id];
-			if (ch.type === 'bitmap') jobs.push(this._decodeBitmap(id, ch).catch(e => console.warn('[flanvas.swf] bitmap ' + id + ': ' + e.message)));
+			if (ch.type === 'bitmap' && !this.bitmaps[id]) jobs.push(this._decodeBitmap(id, ch).catch(e => console.warn('[flanvas.swf] bitmap ' + id + ': ' + e.message)));
 		}
 		await Promise.all(jobs);
 		return this;
@@ -274,6 +293,7 @@ class SWFMovie {
 		const root = new MovieClip(this._timeline('main'));
 		root.name = 'root1';
 		root._swfMovie = this;
+		this._root = root;
 		if (avm) {
 			avm.setRoot(root);
 			// #initclip blocks run before the first frame's scripts
@@ -575,6 +595,7 @@ async function play(source, canvas, options = {}) {
 	} else if (stage.canvas) {
 		stage.stageWidth = movie.width; stage.stageHeight = movie.height;
 	}
+	if (options.scripts) movie.scripts = true;
 	stage.frameRate = movie.frameRate;
 	if (movie.backgroundColor !== null) stage.color = movie.backgroundColor;
 	if (options.replace !== false) stage.removeChildren();

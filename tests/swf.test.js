@@ -143,3 +143,26 @@ test('library symbols can be created by id', async () => {
 	assert.ok(s instanceof F.MovieClip);
 	assert.throws(() => movie.createSymbol(99));
 });
+
+test('JavaScript frame scripts run only when the page opts in', () => {
+	const data = {
+		format: 'flanvas-swf', formatVersion: 1, swfVersion: 8, x: 0, y: 0, width: 100, height: 100,
+		frameRate: 24, frameCount: 2, backgroundColor: null, as3: false, characters: {}, symbols: {},
+		timeline: { frames: [{ ops: [], actions: [['js', 'globalThis.__jsRan = (globalThis.__jsRan || 0) + 1; this.stop();']] }, { ops: [] }] },
+		warnings: []
+	};
+	const run = (scripts) => {
+		globalThis.__jsRan = 0;
+		const movie = new flanvas.swf.SWFMovie(JSON.parse(JSON.stringify(data)));
+		movie._warnOnce = () => {};
+		if (scripts) movie.scripts = true;
+		const root = movie.createRoot();
+		flanvas.stage.addChild(root);
+		flanvas._internal.drainActions();
+		flanvas.stage._tick();
+		flanvas.stage.removeChild(root);
+		return { ran: globalThis.__jsRan, frame: root.currentFrame };
+	};
+	assert.deepStrictEqual(run(false), { ran: 0, frame: 2 });
+	assert.deepStrictEqual(run(true), { ran: 1, frame: 1 });
+});

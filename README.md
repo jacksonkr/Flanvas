@@ -116,6 +116,10 @@ flanvas.swf.play('movie.swf', document.getElementById('myCanvas')).then(function
 
 `examples/swf-player.html` is a drag-and-drop player.
 
+Movies made in [Flanvas Studio](https://github.com/jacksonkr/flanvas-studio), the web-based editor,
+can carry JavaScript frame scripts. Those only run when the page asks for them, with
+`flanvas.swf.play(data, canvas, {scripts: true})`, because they are ordinary code with full access to the page.
+
 **Converted:**
 
 * shapes: solid, linear, radial and focal gradients, bitmap fills, line styles

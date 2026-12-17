@@ -54,7 +54,7 @@ http.createServer((req, res) => {
 				return;
 			}
 		} else if (err) { res.writeHead(404); res.end('Not found'); return; }
-		res.writeHead(200, { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+		res.writeHead(200, { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
 		fs.createReadStream(file).pipe(res);
 	});
 }).listen(port, '127.0.0.1', () => console.log('Flanvas dev server on http://localhost:' + port + '/'));
