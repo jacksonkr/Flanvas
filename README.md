@@ -104,6 +104,7 @@ You can also play SWFs directly in the browser without converting them first:
 ```html
 <script src="src/flanvas.js"></script>
 <script src="src/swf/parser.js"></script>
+<script src="src/swf/avm1.js"></script>   <!-- optional: runs ActionScript 1/2 -->
 <script src="src/swf/player.js"></script>
 <script>
 flanvas.swf.play('movie.swf', document.getElementById('myCanvas')).then(function (r) {
@@ -129,13 +130,20 @@ flanvas.swf.play('movie.swf', document.getElementById('myCanvas')).then(function
 * buttons (up/over/down/hit states and button actions)
 * event and stream sounds (MP3, PCM)
 * compressed (`CWS`) files
+* **ActionScript 1 and 2** (Flash 4 to 8), run by an interpreter (`src/swf/avm1.js`):
+  frame scripts, `on()`/`onClipEvent()` handlers, `#initclip`, AS2 classes and
+  `Object.registerClass`, `attachMovie`/`duplicateMovieClip`/`createEmptyMovieClip`,
+  the drawing API, `onEnterFrame`/`onPress`/`onRelease` and other handlers, `Key`,
+  `Mouse`, `Color`, `setInterval`, text field variables, and the core classes
+  (`Array`, `String`, `Math`, `Date` ...). It is checked against Ruffle's AVM1 test
+  suite. Scripts can't touch the host page's JavaScript objects.
 
 **Not converted** (`--info` lists what a file uses):
 
 * **ActionScript 3.** Its bytecode is not run. Recreate the logic in JavaScript
   against the converted symbols: the display API is the same.
-* **ActionScript 1/2** beyond `stop`, `play`, `gotoAndPlay`/`gotoAndStop`,
-  `nextFrame`/`prevFrame`, `getURL` and `tellTarget`.
+* ActionScript 1/2 `loadMovie`, `loadVariables`, `XML`, `LoadVars`, `LocalConnection`,
+  `SharedObject` and other networking or storage classes.
 * LZMA-compressed (`ZWS`) files. Re-save them with zlib compression.
 * Video, ADPCM/Nellymoser sounds, pixel bender shaders, 9-slice scaling.
 * Bevel, gradient glow/bevel and convolution filters. Blur is the same in both

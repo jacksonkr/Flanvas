@@ -12,6 +12,7 @@
 </style>
 <script src="../src/flanvas.js"></script>
 <script src="../src/swf/parser.js"></script>
+<script src="../src/swf/avm1.js"></script>
 <script src="../src/swf/player.js"></script>
 </head>
 <body>
@@ -22,7 +23,8 @@
 		<option value="">choose...</option>
 		<option>drop-shadow</option><option>glow</option><option>gradients</option>
 		<option>radial-gradients</option><option>masks</option><option>morph</option>
-	</select> <small>(made in Flash; from the <a href="https://github.com/ruffle-rs/ruffle">Ruffle</a> test suite)</small>
+		<option>as2-demo</option>
+	</select> <small>(most were made in Flash; from the <a href="https://github.com/ruffle-rs/ruffle">Ruffle</a> test suite)</small>
 	<div><button id="pause">Pause</button> <button id="step">Next frame</button> <span id="frame"></span></div>
 </div>
 <canvas id="myCanvas" width="550" height="400"></canvas>

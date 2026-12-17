@@ -2,7 +2,8 @@
  * Flanvas SWF player: turns a movie from src/swf/parser.js into Flanvas
  * display objects (MovieClip, Shape, Bitmap, TextField, SimpleButton ...).
  *
- * Load order: src/flanvas.js, src/swf/parser.js, src/swf/player.js.
+ * Load order: src/flanvas.js, src/swf/parser.js, src/swf/avm1.js (optional: runs ActionScript 1/2),
+ * src/swf/player.js.
  *
  *   flanvas.swf.play('movie.swf', document.getElementById('stage'));
  *
@@ -166,6 +167,12 @@ function resolveTarget(clip, path) {
 	return o;
 }
 
+/** getURL: only http(s) and mailto links, and only from user clicks, so content can't navigate the page on its own. */
+function openURL(url, target, fromUser) {
+	if (fromUser && /^(https?:|mailto:)/i.test(url)) window.open(url, target && target !== '_self' ? target : '_blank');
+	else if (!fromUser) console.info('[flanvas.swf] ignored getURL from a frame script:', url);
+}
+
 function runActions(movie, clip, actions, fromUser) {
 	let target = clip;
 	for (const a of actions) {
@@ -182,10 +189,15 @@ function runActions(movie, clip, actions, fromUser) {
 					break;
 				case 'target': target = resolveTarget(clip, a[1]); break;
 				case 'stopSounds': movie.stopAllSounds(); break;
+				case 'avm1': {
+					const avm = movie.avm;
+					if (avm) avm.run(a[1], target, { fromUser });
+					else movie._warnOnce('ActionScript 1/2 needs src/swf/avm1.js; this script was skipped');
+					break;
+				}
 				case 'url':
 					// Only follow links from user clicks, so converted content can't navigate the page on its own.
-					if (fromUser && /^(https?:|mailto:)/i.test(a[1])) window.open(a[1], a[2] && a[2] !== '_self' ? a[2] : '_blank');
-					else if (!fromUser) console.info('[flanvas.swf] ignored getURL from a frame script:', a[1]);
+					openURL(a[1], a[2], fromUser);
 					break;
 			}
 		} catch (e) {
@@ -258,10 +270,35 @@ class SWFMovie {
 
 	/** The main timeline as a MovieClip. */
 	createRoot() {
+		const avm = this.avm;
 		const root = new MovieClip(this._timeline('main'));
 		root.name = 'root1';
 		root._swfMovie = this;
+		if (avm) {
+			avm.setRoot(root);
+			// #initclip blocks run before the first frame's scripts
+			for (const init of this.data.initActions || []) for (const a of init.actions) if (a[0] === 'avm1') avm.run(a[1], root);
+		}
 		return root;
+	}
+
+	/** The ActionScript 1/2 interpreter, when src/swf/avm1.js is loaded and the movie isn't AS3. */
+	get avm() {
+		if (this._avm === undefined) {
+			const lib = global.FlanvasAVM1;
+			this._avm = lib && !this.data.as3 ? new lib.AVM1({
+				movie: this, version: this.data.swfVersion, width: this.data.width, height: this.data.height,
+				playSound: (id, loops) => this.playSounds([{ id, loops }]),
+				stopSounds: () => this.stopAllSounds(),
+				getURL: (url, target, fromUser) => openURL(url, target, fromUser)
+			}) : null;
+		}
+		return this._avm;
+	}
+
+	_warnOnce(msg) {
+		this._warned = this._warned || new Set();
+		if (!this._warned.has(msg)) { this._warned.add(msg); console.warn('[flanvas.swf] ' + msg); }
 	}
 
 	/** Creates a library symbol by linkage/class name or character id. */
@@ -313,7 +350,9 @@ class SWFMovie {
 		const tl = {
 			frames,
 			resolve: (cid) => movie.instantiate(cid),
-			runActions: (clip, actions) => runActions(movie, clip, actions, false),
+			runActions: (clip, actions) => { if (movie._avm) movie._avm.beforeFrame(clip); runActions(movie, clip, actions, false); },
+			onPlace: (parent, inst, rec) => { if (movie._avm) movie._avm.onPlace(parent, inst, rec); },
+			onRemove: (parent, inst) => { if (movie._avm) movie._avm.onRemove(parent, inst); },
 			playSounds: (clip, sounds) => movie.playSounds(sounds)
 		};
 		this._timelines[id] = tl;
@@ -489,6 +528,7 @@ class SWFMovie {
 
 	dispose() {
 		this.stopAllSounds();
+		if (this._avm) this._avm.dispose();
 		for (const id in this._soundUrls) URL.revokeObjectURL(this._soundUrls[id]);
 		this._soundUrls = {};
 	}
@@ -541,6 +581,7 @@ async function play(source, canvas, options = {}) {
 	const root = movie.createRoot();
 	root.x = -movie.data.x; root.y = -movie.data.y;
 	stage.addChild(root);
+	F._internal.drainActions(); // frame 1 scripts run as the movie loads
 	if (movie.warnings.length && options.quiet !== true) console.info('[flanvas.swf] not converted:', movie.warnings.join('; '));
 	return { movie, root };
 }

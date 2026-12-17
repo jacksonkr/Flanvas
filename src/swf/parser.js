@@ -655,12 +655,14 @@ function readFilters(r, warn) {
 
 
 /**
- * Converts AVM1 bytecode to simple timeline commands:
+ * Converts AVM1 bytecode to simple timeline commands when it only uses these:
  *   ['stop'] ['play'] ['next'] ['prev'] ['goto', frame|label, play] ['url', url, target]
  *   ['target', path] ['stopSounds']
- * Anything else is reported through warn() and skipped.
+ * Any other script is kept as bytecode, ['avm1', bytes], for the interpreter (avm1.js).
  */
 function parseActions(r, end, warn) {
+	const start = r.pos;
+	let complex = false;
 	const out = [];
 	let pool = [];
 	let stack = [];
@@ -718,13 +720,40 @@ function parseActions(r, end, warn) {
 					break;
 				}
 				default:
-					warn('ActionScript 1/2 beyond stop/play/goto/getURL is not run (skipped actions)');
-					stack = [];
+					complex = true;
 			}
 		} catch (e) {
-			warn('AVM1 parse error: ' + e.message);
+			complex = true;
 		}
+		if (complex) break;
 		r.pos = next;
+	}
+	if (complex) {
+		r.pos = end;
+		return [['avm1', copyBytes(r.b, start, end)]];
+	}
+	return out;
+}
+
+const CLIP_EVENTS = ['load', 'enterFrame', 'unload', 'mouseMove', 'mouseDown', 'mouseUp', 'keyDown', 'keyUp', 'data',
+	'initialize', 'press', 'release', 'releaseOutside', 'rollOver', 'rollOut', 'dragOver', 'dragOut', 'keyPress', 'construct'];
+
+/** onClipEvent / on() handlers attached to a placed instance (PlaceObject2/3). */
+function readClipActions(r, end, version) {
+	const flags = () => version >= 6 ? r.u32() : r.u16();
+	r.u16(); // reserved
+	flags(); // all events
+	const out = [];
+	while (r.pos < end) {
+		const f = flags();
+		if (!f) break;
+		const size = r.u32();
+		const actionEnd = r.pos + size;
+		const events = CLIP_EVENTS.filter((name, bit) => f & (1 << bit));
+		let key;
+		if (f & (1 << 17)) key = r.u8();
+		out.push({ events, key, actions: [['avm1', copyBytes(r.b, r.pos, actionEnd)]] });
+		r.pos = actionEnd;
 	}
 	return out;
 }
@@ -1065,7 +1094,7 @@ async function readTag(code, r, end, ctx, cur, frames, stream) {
 				if (f2 & 0x20) op.visible = !!r.u8();
 				if (f2 & 0x40) r.rgba(); // opaque background
 			}
-			if (f & 0x80) warn('clip event actions');
+			if (f & 0x80) op.clipActions = readClipActions(r, end, ctx.version);
 			if (op.className && op.id === undefined) {
 				const symId = movie.symbols[op.className];
 				if (symId !== undefined) op.id = symId; else warn('PlaceObject3 by class name');
@@ -1147,7 +1176,11 @@ async function readTag(code, r, end, ctx, cur, frames, stream) {
 
 		/* actions */
 		case 12: { const a = parseActions(r, end, warn); if (a.length) cur.actions = (cur.actions || []).concat(a); return; }
-		case 59: warn('ActionScript 1/2 beyond stop/play/goto/getURL is not run (DoInitAction)'); return;
+		case 59: {
+			const sprite = r.u16();
+			(movie.initActions || (movie.initActions = [])).push({ id: sprite, actions: [['avm1', copyBytes(r.b, r.pos, end)]] });
+			return;
+		}
 		case 72: case 82: movie.as3 = true; warn('ActionScript 3 code is not run; only the timeline plays'); return;
 
 		/* symbols */
@@ -1228,6 +1261,9 @@ function fromBase64(s) {
 	for (let i = 0; i < bin.length; ++i) out[i] = bin.charCodeAt(i);
 	return out;
 }
+
+/** A plain Uint8Array copy (a Node Buffer would serialize as {type, data}). */
+function copyBytes(bytes, start, end) { return new Uint8Array(bytes.subarray(start, end)); }
 
 /** JSON.stringify with Uint8Arrays stored as {"$b64": "..."}. */
 function serialize(movie, space) {

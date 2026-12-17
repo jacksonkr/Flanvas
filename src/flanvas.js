@@ -1672,6 +1672,7 @@ class Sprite extends DisplayObjectContainer {
 /* --- MovieClip with a frame timeline --- */
 
 let actionQueue = [];
+const afterAdvanceHooks = new Set(); // run once timelines have moved to their next frame, before frame scripts
 let drainingActions = false;
 let inFrameTick = false;
 
@@ -1765,6 +1766,10 @@ class MovieClip extends Sprite {
 
 	_gotoFrame(frame, initial) {
 		const tl = this._timeline;
+		const fr = tl && tl.frames[frame - 1];
+		const self = this;
+		// queue this clip's frame script before placing children, so a parent's script runs before theirs
+		if (fr && fr.actions && fr.actions.length && tl.runActions) actionQueue.push(() => { if (self._currentFrame === frame || !self._stage) tl.runActions(self, fr.actions); });
 		if (tl) {
 			if (frame < this._currentFrame || initial) {
 				// Rebuild placement state from frame 1, then keep instances that are unchanged.
@@ -1779,9 +1784,6 @@ class MovieClip extends Sprite {
 			}
 		}
 		this._currentFrame = frame;
-		const fr = tl && tl.frames[frame - 1];
-		const self = this;
-		if (fr && fr.actions && fr.actions.length && tl.runActions) actionQueue.push(() => tl.runActions(self, fr.actions));
 		if (fr && fr.sounds && fr.sounds.length && tl.playSounds) tl.playSounds(this, fr.sounds);
 		if (this._frameScripts[frame]) actionQueue.push(() => self._frameScripts[frame].call(self));
 	}
@@ -1796,6 +1798,7 @@ class MovieClip extends Sprite {
 			const rec = this._state.get(depth);
 			let inst = this._instances.get(depth);
 			if (inst && (!rec || inst._charId !== rec.id || inst._placeFrame !== rec.placeFrame)) {
+				if (this._timeline.onRemove) this._timeline.onRemove(this, inst);
 				if (inst._parent === this) this.removeChild(inst);
 				this._instances.delete(depth);
 				inst = null;
@@ -1810,6 +1813,7 @@ class MovieClip extends Sprite {
 				this._instances.set(depth, inst);
 				this._applyRecord(inst, rec);
 				this._insertAtDepth(inst, depth);
+				if (this._timeline.onPlace) this._timeline.onPlace(this, inst, rec);
 			} else if (full || rec.dirty) {
 				this._applyRecord(inst, rec);
 			}
@@ -1829,6 +1833,7 @@ class MovieClip extends Sprite {
 	}
 
 	_insertAtDepth(inst, depth) {
+		inst._depth = depth;
 		let index = this._children.length;
 		for (let i = 0; i < this._children.length; ++i) {
 			const d = this._children[i]._depth;
@@ -1861,6 +1866,7 @@ function applyOps(state, frame, frameNo, dirty) {
 		if (op.filters) rec.filters = op.filters;
 		if (op.blend) rec.blend = op.blend;
 		if (op.visible !== undefined) rec.visible = op.visible;
+		if (op.clipActions) rec.clipActions = op.clipActions;
 		rec.dirty = true;
 		if (dirty) dirty.add(op.depth);
 	}
@@ -2440,6 +2446,7 @@ class Stage extends DisplayObjectContainer {
 			};
 			collect(this);
 			for (const c of clips) if (c._stage) c._advance();
+			for (const fn of Array.from(afterAdvanceHooks)) { try { fn(); } catch (e) { console.error(e); } }
 		} finally {
 			inFrameTick = false;
 		}
@@ -2918,7 +2925,7 @@ const api = {
 	Timer, Keyboard, Capabilities, ArrayCollection, ArgumentError, Utils, getTimer, trace,
 	stage: globalStage, _f,
 	// internals used by the SWF player
-	_internal: { solidStyle, gradientStyle, GraphicsItem, Bounds, cssColor, parseColor, drainActions, IDENTITY_CT }
+	_internal: { solidStyle, gradientStyle, GraphicsItem, Bounds, cssColor, parseColor, drainActions, queueAction: (fn) => { actionQueue.push(fn); }, afterAdvanceHooks, IDENTITY_CT }
 };
 
 // AS3-style package namespace from the original library

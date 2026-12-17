@@ -7,7 +7,7 @@
  * Writes to outdir (default ./<name>-flanvas):
  *   <name>.html          a page that plays the movie (works from file://)
  *   <name>.flanvas.js    the converted movie data
- *   flanvas/             the runtime (flanvas.js, swf/parser.js, swf/player.js)
+ *   flanvas/             the runtime (flanvas.js, swf/parser.js, swf/avm1.js, swf/player.js)
  * With --json it writes <name>.flanvas.json instead of the .js/.html pair.
  * With --info it only prints what is in the file.
  */
@@ -79,6 +79,7 @@ function htmlPage(name, movie, runtimeDir) {
 </style>
 <script src="${runtimeDir}/flanvas.js"></script>
 <script src="${runtimeDir}/swf/parser.js"></script>
+<script src="${runtimeDir}/swf/avm1.js"></script>
 <script src="${runtimeDir}/swf/player.js"></script>
 <script src="${esc(name)}.flanvas.js"></script>
 </head>
@@ -138,7 +139,7 @@ async function main() {
 	const runtimeSrc = path.resolve(__dirname, '..', 'src');
 	const runtimeDir = path.join(outDir, 'flanvas');
 	fs.mkdirSync(path.join(runtimeDir, 'swf'), { recursive: true });
-	for (const f of ['flanvas.js', 'swf/parser.js', 'swf/player.js']) fs.copyFileSync(path.join(runtimeSrc, f), path.join(runtimeDir, f));
+	for (const f of ['flanvas.js', 'swf/parser.js', 'swf/avm1.js', 'swf/player.js']) fs.copyFileSync(path.join(runtimeSrc, f), path.join(runtimeDir, f));
 	fs.writeFileSync(path.join(outDir, name + '.flanvas.js'), 'FlanvasSWF.register(' + JSON.stringify(name) + ', ' + data + ');\n');
 	fs.writeFileSync(path.join(outDir, name + '.html'), htmlPage(name, movie, 'flanvas'));
 	console.log('wrote ' + path.join(outDir, name + '.html'));

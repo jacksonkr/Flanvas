@@ -12,3 +12,6 @@ under the MIT and Apache 2.0 licenses. They are used here to demonstrate the Fla
 | masks.swf | simple_shapes/masks |
 | morph.swf | cache_as_bitmap/morph |
 | radial-gradients.swf | gradient_issue_9892 |
+
+`as2-demo.swf` is not from Ruffle: `make-as2-demo.js` builds it from hand-assembled
+ActionScript 2 bytecode to show the AVM1 interpreter (drawing API, `onEnterFrame`, dragging).
