@@ -120,6 +120,24 @@ Movies made in [Flanvas Studio](https://github.com/jacksonkr/flanvas-studio), th
 can carry JavaScript frame scripts. Those only run when the page asks for them, with
 `flanvas.swf.play(data, canvas, {scripts: true})`, because they are ordinary code with full access to the page.
 
+**Controlling a movie** (`src/control.js`, after the player): pages and apps drive a playing movie by
+instance names, and frame scripts talk back with `movie.emit(name, data)`.
+
+```js
+flanvas.swf.play(data, canvas, {scripts: true}).then(function (handle) {
+	var c = flanvas.control(handle);
+	c.gotoAndPlay('intro');                  // the main timeline: a label or a frame number
+	c.stop('car.frontWheel');                // any instance, by instance names from the root
+	c.set('car', {x: 200, alpha: 0.5});
+	c.on('finished', function (data) {});    // a frame script ran movie.emit('finished', data)
+	flanvas.bridge(c);                       // also expose it to an iOS/Android web view or a parent page
+});
+```
+
+`flanvas.bridge` is what [flanvas-ios](https://github.com/jacksonkr/flanvas-ios) and
+[flanvas-android](https://github.com/jacksonkr/flanvas-android) use to play Flanvas Studio movies in apps.
+`stage.setDisplaySize(width, height)` shows the stage at another size on the page, drawn sharply at that size.
+
 **Converted:**
 
 * shapes: solid, linear, radial and focal gradients, bitmap fills, line styles

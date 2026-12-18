@@ -2375,15 +2375,29 @@ class Stage extends DisplayObjectContainer {
 	// The stage itself can't be transformed.
 	_getMatrix() { return this._matrix.identity(); }
 
+	/**
+	 * Shows the stage at another size on the page (CSS pixels), drawn sharply at that size
+	 * (stage coordinates don't change). setDisplaySize() with no arguments goes back to 1:1.
+	 */
+	setDisplaySize(width, height) {
+		this._display = width && height ? { w: +width, h: +height } : null;
+		if (this._canvas) {
+			this._canvas.style.width = (this._display ? this._display.w : this._width) + 'px';
+			this._canvas.style.height = (this._display ? this._display.h : this._height) + 'px';
+		}
+		this._applySize();
+	}
+
 	_applySize() {
 		const el = this._canvas;
 		if (!el) return;
 		const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-		this._dpr = dpr;
+		const d = this._display;
+		this._dpr = dpr * (d ? Math.min(d.w / this._width, d.h / this._height) : 1);
 		if (!el.style.width) el.style.width = this._width + 'px';
 		if (!el.style.height) el.style.height = this._height + 'px';
-		el.width = Math.round(this._width * dpr);
-		el.height = Math.round(this._height * dpr);
+		el.width = Math.round(this._width * this._dpr);
+		el.height = Math.round(this._height * this._dpr);
 		this.dispatchEvent(new FEvent(FEvent.RESIZE));
 	}
 

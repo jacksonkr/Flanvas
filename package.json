@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node tools/serve.js 8080",
-    "test": "node --test tests/core.test.js tests/swf.test.js tests/avm1.test.js",
+    "test": "node --test tests/core.test.js tests/swf.test.js tests/avm1.test.js tests/control.test.js",
     "convert": "node tools/swf2flanvas.js"
   },
   "files": ["src", "lib", "tools"],

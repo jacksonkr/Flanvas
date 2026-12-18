@@ -251,6 +251,19 @@ class SWFMovie {
 	get warnings() { return this.data.warnings || []; }
 	get symbols() { return Object.keys(this.data.symbols || {}); }
 
+	/*
+	 * Events between a movie and the page or app hosting it: a frame script calls
+	 * movie.emit('finished', {score: 3}) and the host listens with movie.on('finished', fn)
+	 * (or on('*', (name, data) => ...) for every event). See src/control.js.
+	 */
+	on(name, fn) { ((this._handlers || (this._handlers = {}))[name] || (this._handlers[name] = [])).push(fn); return this; }
+	off(name, fn) { const l = this._handlers && this._handlers[name]; if (l) { const i = l.indexOf(fn); if (i >= 0) l.splice(i, 1); } return this; }
+	emit(name, data) {
+		const h = this._handlers || {};
+		for (const fn of (h[name] || []).slice()) { try { fn(data, name); } catch (e) { console.error('[flanvas.swf] "' + name + '" handler:', e); } }
+		for (const fn of (h['*'] || []).slice()) { try { fn(name, data); } catch (e) { console.error('[flanvas.swf] event handler:', e); } }
+	}
+
 	/** Decodes the movie's bitmaps. Must finish before display objects are created. */
 	async prepare() {
 		const jobs = [];
