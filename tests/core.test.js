@@ -174,3 +174,36 @@ test('Tweener moves properties with easing and fires callbacks', () => {
 	Tweener.removeTweens(box);
 	assert.strictEqual(Tweener.isTweening(box), false);
 });
+
+test('cacheAsBitmap: the cache key ignores moving the cached object but sees changes inside it', () => {
+	const s = new F.Sprite(), child = new F.Shape();
+	s.addChild(child);
+	child.graphics.beginFill(0xff0000); child.graphics.drawRect(0, 0, 10, 10); child.graphics.endFill();
+	const key = () => { const k = []; s._cacheKeyBody(k, true); return JSON.stringify(k); };
+	const k0 = key();
+	s.x = 50; s.y = 20;
+	assert.strictEqual(key(), k0, 'moving the cached sprite reuses the bitmap');
+	child.x = 3;
+	const k1 = key();
+	assert.notStrictEqual(k1, k0, 'moving a child redraws');
+	child.graphics.drawCircle(0, 0, 4);
+	assert.notStrictEqual(key(), k1, 'drawing redraws');
+	const k2 = key();
+	child.alpha = 0.5;
+	assert.notStrictEqual(key(), k2, 'a child color change redraws');
+	const k3 = key();
+	const tf = new F.TextField(); s.addChild(tf);
+	const k4 = key();
+	assert.notStrictEqual(k4, k3, 'adding a child redraws');
+});
+
+test('Multitouch and TouchEvent follow AS3: touch events are off until inputMode is TOUCH_POINT', () => {
+	assert.strictEqual(F.Multitouch.inputMode, F.MultitouchInputMode.GESTURE);
+	assert.strictEqual(F.MultitouchInputMode.TOUCH_POINT, 'touchPoint');
+	assert.strictEqual(F.TouchEvent.TOUCH_BEGIN, 'touchBegin');
+	assert.strictEqual(F.TouchEvent.TOUCH_TAP, 'touchTap');
+	const e = new F.TouchEvent(F.TouchEvent.TOUCH_MOVE, true, false, 7, true, 1, 2);
+	assert.strictEqual(e.touchPointID, 7); assert.ok(e.isPrimaryTouchPoint); assert.ok(e.bubbles);
+	assert.strictEqual(globalThis.com.flanvas.ui.Multitouch, F.Multitouch);
+	assert.strictEqual(globalThis.com.flanvas.events.TouchEvent, F.TouchEvent);
+});

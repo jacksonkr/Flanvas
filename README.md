@@ -56,17 +56,23 @@ What's there
 * **transforms**: `x`, `y`, `scaleX`/`scaleY`, `rotation`, `alpha`, `width`/`height`,
   `transform.matrix`, `transform.colorTransform`, `localToGlobal`/`globalToLocal`,
   `getBounds`, `hitTestPoint`, `mask`, `blendMode`, `filters` (`DropShadowFilter`,
-  `GlowFilter` with inner/knockout, `BlurFilter`, `ColorMatrixFilter`), `scrollRect`, `visible`
+  `GlowFilter` with inner/knockout, `BlurFilter`, `ColorMatrixFilter`), `scrollRect`, `visible`,
+  `cacheAsBitmap` (drawn once and reused, snapped to whole pixels, until something inside
+  changes or it is scaled, rotated or recolored)
 * **events**: capture/target/bubble phases, `MouseEvent` (click, double-click,
   over/out, roll over/out, wheel, drag via `startDrag`), `KeyboardEvent`, `FocusEvent`,
+  `TouchEvent` (begin, move, end, tap; one per finger once
+  `Multitouch.inputMode = MultitouchInputMode.TOUCH_POINT`, as in Flash),
   `Event.ENTER_FRAME`, `ADDED_TO_STAGE`, `Timer`
+  * As with the Flash plugin, a movie that has focus (clicked or tabbed to) keeps the
+    arrow keys, Space, Page Up/Down, Home and End from scrolling the page.
 * **text**: `TextField` (dynamic and input, `wordWrap`, `autoSize`, `border`,
   `background`, `htmlText` with basic tags), `TextFormat`
 * **geometry**: `Point`, `Rectangle`, `Matrix`, `ColorTransform`
 * **other**: `URLRequest`, `URLLoader`, `Sound`, `navigateToURL`, `getTimer`, `trace`,
   `ArrayCollection`
 
-Native browser `Event`/`MouseEvent`/`KeyboardEvent` are not replaced. Flanvas adds the
+Native browser `Event`/`MouseEvent`/`KeyboardEvent`/`TouchEvent` are not replaced. Flanvas adds the
 AS3 constants such as `MouseEvent.CLICK` to them.
 
 Subclass display objects with ES6 classes:

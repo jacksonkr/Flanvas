@@ -383,6 +383,31 @@ class FKeyboardEvent extends FEvent {
 }
 Object.assign(FKeyboardEvent, { KEY_DOWN: 'keyDown', KEY_UP: 'keyUp' });
 
+/** AS3 flash.events.TouchEvent: one event per finger, sent when Multitouch.inputMode is TOUCH_POINT. */
+class FTouchEvent extends FEvent {
+	constructor(type, bubbles = true, cancelable = false, touchPointID = 0, isPrimaryTouchPoint = false, localX = NaN, localY = NaN,
+		sizeX = NaN, sizeY = NaN, pressure = NaN, relatedObject = null, ctrlKey = false, altKey = false, shiftKey = false) {
+		super(type, bubbles, cancelable);
+		this.touchPointID = touchPointID; this.isPrimaryTouchPoint = isPrimaryTouchPoint;
+		this.localX = localX; this.localY = localY; this.stageX = NaN; this.stageY = NaN;
+		this.sizeX = sizeX; this.sizeY = sizeY; this.pressure = pressure; this.relatedObject = relatedObject;
+		this.ctrlKey = ctrlKey; this.altKey = altKey; this.shiftKey = shiftKey;
+		this.commandKey = false; this.controlKey = ctrlKey;
+	}
+}
+Object.assign(FTouchEvent, { TOUCH_BEGIN: 'touchBegin', TOUCH_END: 'touchEnd', TOUCH_MOVE: 'touchMove', TOUCH_TAP: 'touchTap' });
+
+/** AS3 flash.ui.MultitouchInputMode and Multitouch. As in Flash, touch events are off until inputMode is TOUCH_POINT. */
+const MultitouchInputMode = { NONE: 'none', GESTURE: 'gesture', TOUCH_POINT: 'touchPoint' };
+const Multitouch = {
+	inputMode: MultitouchInputMode.GESTURE,
+	get supportsTouchEvents() { return typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0; },
+	get supportsGestureEvents() { return false; },
+	get maxTouchPoints() { return typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0; },
+	get supportedGestures() { return null; },
+	mapTouchToMouse: true
+};
+
 class FFocusEvent extends FEvent {
 	constructor(type, bubbles = true, cancelable = false, relatedObject = null) {
 		super(type, bubbles, cancelable);
@@ -769,7 +794,7 @@ class Graphics {
 		this._changed();
 	}
 
-	_changed() { this._boundsCache = null; }
+	_changed() { this._boundsCache = null; this._rev = ++revision; }
 
 	/** Ends the pending path, keeping it as a draw item with the current fill and line. */
 	_flush() {
@@ -1152,6 +1177,7 @@ function paintLine(ctx, item, line, ct, m, scale) {
 /* ------------------------------------------------------------------ */
 
 let instanceCount = 0;
+let revision = 0; // bumped whenever drawable content changes (graphics, bitmap pixels, text)
 
 class DisplayObject extends EventDispatcher {
 	constructor() {
@@ -1166,6 +1192,7 @@ class DisplayObject extends EventDispatcher {
 		this._colorTransform = new ColorTransform();
 		this._visible = true;
 		this._name = 'instance' + (++instanceCount);
+		this._uid = instanceCount;
 		this._parent = null;
 		this._stage = null;
 		this._filters = [];
@@ -1376,7 +1403,9 @@ class DisplayObject extends EventDispatcher {
 		}
 
 		if (this._filters.length) this._renderFiltered(ctx, m, ct, base);
+		else if (this.cacheAsBitmap) this._renderCached(ctx, m, ct, base);
 		else this._renderBody(ctx, m, ct, base);
+		if (!this.cacheAsBitmap && this._cache) this._cache = null;
 
 		if (needsState) ctx.restore();
 		if (this._show_bounding_box || this._show_origin) this._renderDebug(ctx, m, base);
@@ -1390,6 +1419,48 @@ class DisplayObject extends EventDispatcher {
 		}
 		this._renderSelf(ctx, ct, full, Math.sqrt(Math.abs(full.a * full.d - full.b * full.c)) || 1);
 		this._renderChildren(ctx, m, ct, base);
+	}
+	/**
+	 * cacheAsBitmap, as in Flash: the object and its children are drawn once into a bitmap, which
+	 * is reused, snapped to whole pixels, until something inside changes or the object is scaled,
+	 * rotated or recolored. Moving it only moves the bitmap.
+	 */
+	_renderCached(ctx, m, ct, base) {
+		const full = m.clone().concat(base);
+		const key = [full.a, full.b, full.c, full.d, ct.redMultiplier, ct.greenMultiplier, ct.blueMultiplier, ct.alphaMultiplier,
+			ct.redOffset, ct.greenOffset, ct.blueOffset, ct.alphaOffset];
+		this._cacheKeyBody(key, true);
+		let c = this._cache;
+		if (!c || c.key.length !== key.length || c.key.some((v, i) => v !== key[i])) {
+			const lin = new Matrix(full.a, full.b, full.c, full.d, 0, 0);
+			const b = new Bounds();
+			b.addRect(this._getLocalBounds(), lin);
+			if (b.empty) { this._cache = null; return; }
+			const x0 = Math.floor(b.minX) - 1, y0 = Math.floor(b.minY) - 1;
+			const w = Math.ceil(b.maxX) + 1 - x0, h = Math.ceil(b.maxY) + 1 - y0;
+			if (w * h > 16e6) { this._cache = null; this._renderBody(ctx, m, ct, base); return; } // too big to cache
+			const canvas = c && c.canvas.width >= w && c.canvas.height >= h && c.canvas.width <= w * 2 && c.canvas.height <= h * 2 ? c.canvas : createCanvas(w, h);
+			const lctx = canvas.getContext('2d');
+			lctx.setTransform(1, 0, 0, 1, 0, 0);
+			lctx.clearRect(0, 0, canvas.width, canvas.height);
+			this._renderBody(lctx, m, ct, base.clone().concat(new Matrix(1, 0, 0, 1, -full.tx - x0, -full.ty - y0)));
+			c = this._cache = { key, canvas, x0, y0, w, h };
+		}
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.drawImage(c.canvas, 0, 0, c.w, c.h, Math.round(full.tx) + c.x0, Math.round(full.ty) + c.y0, c.w, c.h);
+	}
+	/** What a cached bitmap depends on, inside this object (its own position excluded for the root). */
+	_cacheKey(out) {
+		const mt = this._getMatrix(), ct = this._getLocalColorTransform();
+		out.push(this._uid, this._visible, mt.a, mt.b, mt.c, mt.d, mt.tx, mt.ty, ct.redMultiplier, ct.greenMultiplier, ct.blueMultiplier,
+			ct.alphaMultiplier, ct.redOffset, ct.greenOffset, ct.blueOffset, ct.alphaOffset, this.blendMode, this._filters, this._mask && this._mask._uid,
+			this.scrollRect && [this.scrollRect.x, this.scrollRect.y, this.scrollRect.width, this.scrollRect.height].join(), this.opaqueBackground, this._clipDepth);
+		this._cacheKeyBody(out, false);
+	}
+	_cacheKeyBody(out, root) {
+		if (root) out.push(this.opaqueBackground, this.scrollRect && [this.scrollRect.x, this.scrollRect.y, this.scrollRect.width, this.scrollRect.height].join());
+		if (this._graphics) out.push(this._graphics._rev || 0);
+		if (this._children) { out.push(this._children.length); for (const c of this._children) c._cacheKey(out); }
 	}
 	/** Renders into an offscreen layer (in device pixels), runs the filters on it, then draws it. */
 	_renderFiltered(ctx, m, ct, base) {
@@ -1935,8 +2006,9 @@ class BitmapData {
 		bd._ctx.drawImage(img, 0, 0);
 		return bd;
 	}
-	get _ctx() { return this._canvas.getContext('2d', { willReadFrequently: true }); }
-	get canvas() { return this._canvas; }
+	// whoever takes the drawing context may draw: count it as a change (for cacheAsBitmap)
+	get _ctx() { this._rev = ++revision; return this._canvas.getContext('2d', { willReadFrequently: true }); }
+	get canvas() { this._rev = ++revision; return this._canvas; }
 	get width() { return this._canvas.width; }
 	get height() { return this._canvas.height; }
 	get rect() { return new Rectangle(0, 0, this.width, this.height); }
@@ -2148,7 +2220,7 @@ class TextField extends InteractiveObject {
 	}
 	_lineHeight() { return this._format.size * 1.15 + (+this._format.leading || 0); }
 
-	_relayout() { this._layout = null; }
+	_relayout() { this._layout = null; this._rev = ++revision; }
 	_ensureLayout() {
 		if (this._layout) return;
 		const ctx = scratchContext();
@@ -2486,7 +2558,27 @@ class Stage extends DisplayObjectContainer {
 		this._listenersAttached = [];
 		const mouseFlags = (e) => ({ ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, buttonDown: e.buttons > 0 });
 
+		// Multitouch.inputMode = TOUCH_POINT: every finger sends TouchEvents to what is under it; as in
+		// Flash, the primary finger also drives the mouse events (unless mapTouchToMouse is false)
+		const touches = new Map(); // pointerId -> object the touch began on
+		const touching = (e) => e.pointerType === 'touch' && Multitouch.inputMode === MultitouchInputMode.TOUCH_POINT;
+		const touchEvent = (type, e) => {
+			const p = this._toStage(e);
+			const hit = pickTarget(this, p.x, p.y, new Matrix());
+			const t = hit && hit !== true ? hit : this;
+			const local = t === this ? new Point(p.x, p.y) : t.globalToLocal(new Point(p.x, p.y));
+			const ev = new FTouchEvent(type, true, false, e.pointerId, e.isPrimary, local.x, local.y, e.width, e.height, e.pressure, null,
+				e.ctrlKey, e.altKey, e.shiftKey);
+			ev.stageX = p.x; ev.stageY = p.y; ev.commandKey = !!e.metaKey;
+			t.dispatchEvent(ev);
+			return t;
+		};
+		const mouseFromTouch = (e) => !touching(e) || (e.isPrimary && Multitouch.mapTouchToMouse);
+		on(el, 'pointercancel', (e) => { touches.delete(e.pointerId); });
+
 		on(el, 'pointermove', (e) => {
+			if (touching(e) && touches.has(e.pointerId)) touchEvent(FTouchEvent.TOUCH_MOVE, e);
+			if (!mouseFromTouch(e)) return;
 			const p = this._toStage(e);
 			this._mouseX = p.x; this._mouseY = p.y; this._mouseInside = true;
 			if (this._dragTarget) this._dragTarget._updateDrag(this);
@@ -2494,9 +2586,11 @@ class Stage extends DisplayObjectContainer {
 			this._mouseEvent(t, FMouseEvent.MOUSE_MOVE, e, mouseFlags(e));
 		});
 		on(el, 'pointerdown', (e) => {
+			try { el.setPointerCapture(e.pointerId); } catch (err) {}
+			if (touching(e)) touches.set(e.pointerId, touchEvent(FTouchEvent.TOUCH_BEGIN, e));
+			if (!mouseFromTouch(e)) return;
 			const p = this._toStage(e);
 			this._mouseX = p.x; this._mouseY = p.y; this._mouseInside = true;
-			try { el.setPointerCapture(e.pointerId); } catch (err) {}
 			const t = this._updateOver(e);
 			this.focus = t === this ? null : t;
 			if (e.button === 2) { this._mouseEvent(t, FMouseEvent.RIGHT_MOUSE_DOWN, e, mouseFlags(e)); return; }
@@ -2505,6 +2599,12 @@ class Stage extends DisplayObjectContainer {
 			this._mouseEvent(t, FMouseEvent.MOUSE_DOWN, e, mouseFlags(e));
 		});
 		on(el, 'pointerup', (e) => {
+			if (touching(e) && touches.has(e.pointerId)) {
+				const began = touches.get(e.pointerId);
+				touches.delete(e.pointerId);
+				if (touchEvent(FTouchEvent.TOUCH_END, e) === began) touchEvent(FTouchEvent.TOUCH_TAP, e);
+			}
+			if (!mouseFromTouch(e)) return;
 			const p = this._toStage(e);
 			this._mouseX = p.x; this._mouseY = p.y;
 			const t = this._pick();
@@ -2544,8 +2644,12 @@ class Stage extends DisplayObjectContainer {
 			ke.key = e.key;
 			(this._focus && this._focus._stage ? this._focus : this).dispatchEvent(ke);
 		};
+		// while the movie itself has focus (it was clicked or tabbed to), its keys don't scroll the page,
+		// as with the Flash plugin
+		const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'PageUp', 'PageDown', 'Home', 'End']);
 		on(window, 'keydown', (e) => {
 			if (!keyActive()) return;
+			if (document.activeElement === el && SCROLL_KEYS.has(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
 			keyEvent(FKeyboardEvent.KEY_DOWN, e);
 			if (this._focus instanceof TextField && this._focus._handleKey(e)) e.preventDefault();
 		});
@@ -2923,7 +3027,7 @@ const api = {
 	// geometry
 	Point, Rectangle, Matrix, ColorTransform, Transform,
 	// events
-	Event: FEvent, MouseEvent: FMouseEvent, KeyboardEvent: FKeyboardEvent, FocusEvent: FFocusEvent,
+	Event: FEvent, MouseEvent: FMouseEvent, KeyboardEvent: FKeyboardEvent, FocusEvent: FFocusEvent, TouchEvent: FTouchEvent,
 	IOErrorEvent, ProgressEvent, TimerEvent, EventDispatcher,
 	// display
 	DisplayObject, InteractiveObject, DisplayObjectContainer, Shape, Sprite, MovieClip, FrameLabel, SimpleButton,
@@ -2936,7 +3040,7 @@ const api = {
 	TextField, TextFormat, TextFieldAutoSize, TextFieldType, TextFormatAlign,
 	// net / media / utils
 	URLRequest, URLLoader, URLLoaderDataFormat, URLVariables, navigateToURL, Sound, SoundChannel, SoundTransform,
-	Timer, Keyboard, Capabilities, ArrayCollection, ArgumentError, Utils, getTimer, trace,
+	Timer, Keyboard, Multitouch, MultitouchInputMode, Capabilities, ArrayCollection, ArgumentError, Utils, getTimer, trace,
 	stage: globalStage, _f,
 	// internals used by the SWF player
 	_internal: { solidStyle, gradientStyle, GraphicsItem, Bounds, cssColor, parseColor, drainActions, queueAction: (fn) => { actionQueue.push(fn); }, afterAdvanceHooks, IDENTITY_CT }
@@ -2947,7 +3051,7 @@ const com = global.com || {};
 com.flanvas = Object.assign(com.flanvas || {}, {
 	core: { FlanvasSprite: Sprite, UIComponent: Sprite },
 	display: { DisplayObject, InteractiveObject, DisplayObjectContainer, Shape, Sprite, MovieClip, SimpleButton, Stage, Bitmap, BitmapData, Graphics, Loader, LoaderInfo, CapStyle, JointStyle, GradientType, SpreadMethod, BlendMode },
-	events: { Event: FEvent, MouseEvent: FMouseEvent, KeyboardEvent: FKeyboardEvent, FocusEvent: FFocusEvent, IOErrorEvent, ProgressEvent, TimerEvent, EventDispatcher },
+	events: { Event: FEvent, MouseEvent: FMouseEvent, KeyboardEvent: FKeyboardEvent, FocusEvent: FFocusEvent, TouchEvent: FTouchEvent, IOErrorEvent, ProgressEvent, TimerEvent, EventDispatcher },
 	filters: { BitmapFilter, DropShadowFilter, GlowFilter, BlurFilter },
 	geom: { Point, Rectangle, Matrix, ColorTransform, Transform },
 	managers: {},
@@ -2955,7 +3059,7 @@ com.flanvas = Object.assign(com.flanvas || {}, {
 	net: { URLRequest, URLLoader, URLLoaderDataFormat, URLVariables, navigateToURL },
 	system: { Capabilities },
 	text: { TextField, TextFormat, TextFieldAutoSize, TextFieldType, TextFormatAlign },
-	ui: { Keyboard },
+	ui: { Keyboard, Multitouch, MultitouchInputMode },
 	utils: { Timer, getTimer }
 });
 
@@ -2972,11 +3076,11 @@ const globals = {
 	BitmapData, Graphics, Loader, LoaderInfo, CapStyle, JointStyle, LineCap, LineJoin, LineScaleMode, GradientType,
 	SpreadMethod, InterpolationMethod, BlendMode, DropShadowFilter, GlowFilter, BlurFilter, ColorMatrixFilter, TextField, TextFormat,
 	TextFieldAutoSize, TextFieldType, TextFormatAlign, URLRequest, URLLoader, URLLoaderDataFormat, URLVariables,
-	navigateToURL, Sound, SoundChannel, Timer, Keyboard, ArrayCollection, ArgumentError, Utils, getTimer, trace,
+	navigateToURL, Sound, SoundChannel, Timer, Keyboard, Multitouch, MultitouchInputMode, ArrayCollection, ArgumentError, Utils, getTimer, trace,
 	stage: globalStage, _f
 };
 for (const k in globals) global[k] = globals[k];
-const nativeEvents = [[global.Event, FEvent], [global.MouseEvent, FMouseEvent], [global.KeyboardEvent, FKeyboardEvent], [global.FocusEvent, FFocusEvent]];
+const nativeEvents = [[global.Event, FEvent], [global.MouseEvent, FMouseEvent], [global.KeyboardEvent, FKeyboardEvent], [global.FocusEvent, FFocusEvent], [global.TouchEvent, FTouchEvent]];
 for (const [nat, ours] of nativeEvents) {
 	if (!nat) continue;
 	for (const k of Object.keys(ours)) if (/^[A-Z_]+$/.test(k) && !(k in nat)) { try { nat[k] = ours[k]; } catch (e) {} }
