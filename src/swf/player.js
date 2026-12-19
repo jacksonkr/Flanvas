@@ -175,14 +175,18 @@ function openURL(url, target, fromUser) {
 
 /**
  * A JavaScript frame script (from Flanvas Studio documents). `this` is the timeline's clip;
- * `flanvas`, `stage`, `root` and `movie` are in scope. Only runs when the page opted in.
+ * `flanvas`, `stage`, `root` and `movie` are in scope, and so are the timeline's own stop, play,
+ * gotoAndPlay, gotoAndStop, nextFrame and prevFrame, so `stop()` works as it did in Flash
+ * (rather than calling the browser's window.stop). Only runs when the page opted in.
  */
+const TIMELINE_FUNCTIONS = ['stop', 'play', 'gotoAndPlay', 'gotoAndStop', 'nextFrame', 'prevFrame'];
 function runScript(movie, clip, code) {
 	const cache = movie._scriptCache || (movie._scriptCache = new Map());
 	let fn = cache.get(code);
 	try {
-		if (!fn) { fn = new Function('flanvas', 'stage', 'root', 'movie', code); cache.set(code, fn); }
-		fn.call(clip, F, clip.stage || F.stage, movie._root || clip, movie);
+		if (!fn) { fn = new Function('flanvas', 'stage', 'root', 'movie', ...TIMELINE_FUNCTIONS, code); cache.set(code, fn); }
+		const own = TIMELINE_FUNCTIONS.map(k => typeof clip[k] === 'function' ? clip[k].bind(clip) : () => {});
+		fn.call(clip, F, clip.stage || F.stage, movie._root || clip, movie, ...own);
 	} catch (e) {
 		console.error('[flanvas.swf] frame script error:', e);
 	}
@@ -256,12 +260,34 @@ class SWFMovie {
 	 * movie.emit('finished', {score: 3}) and the host listens with movie.on('finished', fn)
 	 * (or on('*', (name, data) => ...) for every event). See src/control.js.
 	 */
-	on(name, fn) { ((this._handlers || (this._handlers = {}))[name] || (this._handlers[name] = [])).push(fn); return this; }
+	/**
+	 * Events between the movie's scripts and its host. An event that nobody was listening for yet
+	 * (one a frame 1 script sends before the host has attached, say) is kept and delivered to the
+	 * first handler added for it, or for '*'.
+	 */
+	on(name, fn) {
+		((this._handlers || (this._handlers = {}))[name] || (this._handlers[name] = [])).push(fn);
+		const waiting = (this._unheard || []).filter(e => name === '*' || e.name === name);
+		if (waiting.length) {
+			this._unheard = this._unheard.filter(e => !waiting.includes(e));
+			queueMicrotask(() => { for (const e of waiting) this._call(fn, name, e.name, e.data); });
+		}
+		return this;
+	}
 	off(name, fn) { const l = this._handlers && this._handlers[name]; if (l) { const i = l.indexOf(fn); if (i >= 0) l.splice(i, 1); } return this; }
 	emit(name, data) {
 		const h = this._handlers || {};
-		for (const fn of (h[name] || []).slice()) { try { fn(data, name); } catch (e) { console.error('[flanvas.swf] "' + name + '" handler:', e); } }
-		for (const fn of (h['*'] || []).slice()) { try { fn(name, data); } catch (e) { console.error('[flanvas.swf] event handler:', e); } }
+		const named = (h[name] || []).slice(), any = (h['*'] || []).slice();
+		if (!named.length && !any.length) {
+			(this._unheard || (this._unheard = [])).push({ name, data });
+			if (this._unheard.length > 20) this._unheard.shift();
+			return;
+		}
+		for (const fn of named) this._call(fn, name, name, data);
+		for (const fn of any) this._call(fn, '*', name, data);
+	}
+	_call(fn, as, name, data) {
+		try { if (as === '*') fn(name, data); else fn(data, name); } catch (e) { console.error('[flanvas.swf] "' + name + '" handler:', e); }
 	}
 
 	/** Decodes the movie's bitmaps. Must finish before display objects are created. */

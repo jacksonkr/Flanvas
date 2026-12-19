@@ -166,3 +166,21 @@ test('JavaScript frame scripts run only when the page opts in', () => {
 	assert.deepStrictEqual(run(false), { ran: 0, frame: 2 });
 	assert.deepStrictEqual(run(true), { ran: 1, frame: 1 });
 });
+
+test('frame scripts can call stop() and gotoAndPlay() bare, as in Flash', () => {
+	const data = {
+		format: 'flanvas-swf', formatVersion: 1, swfVersion: 8, x: 0, y: 0, width: 100, height: 100,
+		frameRate: 24, frameCount: 4, backgroundColor: null, as3: false, characters: {}, symbols: {},
+		timeline: { frames: [{ ops: [], actions: [['js', 'gotoAndPlay(3);']] }, { ops: [] }, { ops: [], actions: [['js', 'stop();']] }, { ops: [] }] },
+		warnings: []
+	};
+	const movie = new flanvas.swf.SWFMovie(data);
+	movie.scripts = true;
+	const root = movie.createRoot();
+	flanvas.stage.addChild(root);
+	flanvas._internal.drainActions();
+	for (let i = 0; i < 5; ++i) flanvas.stage._tick();
+	flanvas.stage.removeChild(root);
+	assert.strictEqual(root.currentFrame, 3);
+	assert.strictEqual(root.isPlaying, false);
+});

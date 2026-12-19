@@ -97,3 +97,21 @@ test('bridge: JSON commands in, ready and event messages out', () => {
 	assert.deepStrictEqual(sent.filter(m => m.type === 'event'), [{ type: 'event', name: 'reached', data: { frame: 3, label: 'end' } }]);
 	delete globalThis.flanvasBridge;
 });
+
+test('control: an event sent before the host listened reaches its first listener', async () => {
+	const data = movieData();
+	data.timeline.frames[0].actions = [['js', "movie.emit('hello', {at: 1});"]];
+	const movie = new F.swf.SWFMovie(data);
+	movie.scripts = true;
+	F.stage.removeChildren();
+	const root = movie.createRoot();
+	F.stage.addChild(root);
+	F._internal.drainActions();
+	const got = [];
+	movie.on('*', (name, d) => got.push([name, d]));
+	await Promise.resolve();
+	assert.deepStrictEqual(got, [['hello', { at: 1 }]]);
+	movie.on('*', () => got.push('again'));
+	await Promise.resolve();
+	assert.strictEqual(got.length, 1, 'delivered once');
+});
