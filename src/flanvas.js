@@ -2538,15 +2538,20 @@ class Stage extends DisplayObjectContainer {
 			if (t.willTrigger(FMouseEvent.RIGHT_CLICK) || t.willTrigger(FMouseEvent.RIGHT_MOUSE_DOWN) || t.willTrigger(FMouseEvent.RIGHT_MOUSE_UP)) e.preventDefault();
 		});
 		const keyActive = () => document.activeElement === el || document.activeElement === document.body || !document.activeElement;
+		// Key events are cancelable: a listener that calls preventDefault() also cancels the
+		// browser's own handling of the key (page scrolling on arrows and space, and so on).
 		const keyEvent = (type, e) => {
-			const ke = new FKeyboardEvent(type, true, false, e.key && e.key.length === 1 ? e.key.charCodeAt(0) : 0, e.keyCode, e.location,
+			const ke = new FKeyboardEvent(type, true, true, e.key && e.key.length === 1 ? e.key.charCodeAt(0) : 0, e.keyCode, e.location,
 				e.ctrlKey, e.altKey, e.shiftKey, e.ctrlKey, e.metaKey);
 			ke.key = e.key;
 			(this._focus && this._focus._stage ? this._focus : this).dispatchEvent(ke);
+			if (ke.isDefaultPrevented()) e.preventDefault();
+			return ke;
 		};
 		on(window, 'keydown', (e) => {
 			if (!keyActive()) return;
-			keyEvent(FKeyboardEvent.KEY_DOWN, e);
+			// A prevented key is not typed into the focused text field either.
+			if (keyEvent(FKeyboardEvent.KEY_DOWN, e).isDefaultPrevented()) return;
 			if (this._focus instanceof TextField && this._focus._handleKey(e)) e.preventDefault();
 		});
 		on(window, 'keyup', (e) => { if (keyActive()) keyEvent(FKeyboardEvent.KEY_UP, e); });

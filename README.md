@@ -58,7 +58,8 @@ What's there
   `getBounds`, `hitTestPoint`, `mask`, `blendMode`, `filters` (`DropShadowFilter`,
   `GlowFilter` with inner/knockout, `BlurFilter`, `ColorMatrixFilter`), `scrollRect`, `visible`
 * **events**: capture/target/bubble phases, `MouseEvent` (click, double-click,
-  over/out, roll over/out, wheel, drag via `startDrag`), `KeyboardEvent`, `FocusEvent`,
+  over/out, roll over/out, wheel, drag via `startDrag`), `KeyboardEvent` (call
+  `preventDefault()` to also stop the browser's own handling of the key), `FocusEvent`,
   `Event.ENTER_FRAME`, `ADDED_TO_STAGE`, `Timer`
 * **text**: `TextField` (dynamic and input, `wordWrap`, `autoSize`, `border`,
   `background`, `htmlText` with basic tags), `TextFormat`
