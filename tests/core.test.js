@@ -174,3 +174,48 @@ test('Tweener moves properties with easing and fires callbacks', () => {
 	Tweener.removeTweens(box);
 	assert.strictEqual(Tweener.isTweening(box), false);
 });
+
+test('preventDefault() on a stage key event cancels the browser key event', () => {
+	// A minimal page: a window that records listeners and a canvas element.
+	const saved = { window: globalThis.window, document: globalThis.document };
+	const listeners = {};
+	globalThis.window = { addEventListener: (type, fn) => { listeners[type] = fn; }, removeEventListener() {} };
+	globalThis.document = { activeElement: null, body: {} };
+	const canvas = {
+		style: {}, width: 100, height: 100,
+		getContext: () => ({}), getAttribute: () => null, hasAttribute: () => false, setAttribute() {},
+		addEventListener() {}, removeEventListener() {}
+	};
+	try {
+		const stage = new F.Stage();
+		stage.canvas = canvas;
+		const press = (type, keyCode) => {
+			const dom = { key: 'x', keyCode, location: 0, prevented: false, preventDefault() { this.prevented = true; } };
+			listeners[type](dom);
+			return dom.prevented;
+		};
+		const seen = [];
+		stage.addEventListener(F.KeyboardEvent.KEY_DOWN, (e) => { seen.push(e.keyCode); if (e.keyCode === F.Keyboard.SPACE) e.preventDefault(); });
+		stage.addEventListener(F.KeyboardEvent.KEY_UP, (e) => { if (e.keyCode === F.Keyboard.SPACE) e.preventDefault(); });
+
+		assert.strictEqual(press('keydown', F.Keyboard.SPACE), true, 'prevented key down');
+		assert.strictEqual(press('keyup', F.Keyboard.SPACE), true, 'prevented key up');
+		assert.strictEqual(press('keydown', F.Keyboard.A), false, 'other keys keep their default');
+		assert.deepStrictEqual(seen, [F.Keyboard.SPACE, F.Keyboard.A]);
+
+		// A prevented key is not typed into the focused input field.
+		const tf = new F.TextField();
+		tf.type = 'input';
+		stage.addChild(tf);
+		stage.focus = tf;
+		tf.addEventListener(F.KeyboardEvent.KEY_DOWN, (e) => { if (e.key === 'q') e.preventDefault(); });
+		const type = (key) => listeners.keydown({ key, keyCode: key.toUpperCase().charCodeAt(0), location: 0, preventDefault() {} });
+		type('q'); type('a');
+		assert.strictEqual(tf.text, 'a');
+		stage.focus = null; // stops the caret timer
+		stage.canvas = null;
+	} finally {
+		globalThis.window = saved.window;
+		globalThis.document = saved.document;
+	}
+});
